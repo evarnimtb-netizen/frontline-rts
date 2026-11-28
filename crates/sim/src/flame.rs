@@ -378,7 +378,7 @@ use crate::terrain::Heightfield;
 /// there (a trench's floor where dug) plus `[flame] aim_cm`.
 pub(crate) fn flame_aim_z(game: &MatchState, terrain: &Heightfield, owner: u8, p: FxVec2) -> Fx {
     let f = &game.setup.rules.flame;
-    let near = Fx::from_int(f.slit_near_cm as i32).div_int(100);
+    let near = cm_to_m(f.slit_near_cm);
     for q in game.fort.pieces.values() {
         // S17a T1 (merge with S14): an ally's roof is not aimed at.
         if game.teams.allied(owner, q.owner.0) {
@@ -402,7 +402,7 @@ pub(crate) fn flame_aim_z(game: &MatchState, terrain: &Heightfield, owner: u8, p
             return q.z - up + up.div_int(2);
         }
     }
-    terrain.height_at(p) + Fx::from_int(f.aim_cm as i32).div_int(100)
+    terrain.height_at(p) + cm_to_m(f.aim_cm)
 }
 
 /// S14 Fix 1: [`crate::combat::suppress_aim`] for a flame man: the aim
@@ -430,6 +430,11 @@ pub(crate) fn flame_suppress_aim(
     let ground = terrain.height_at(q).max(terrain.base_height_at(q));
     let probe = FxVec3::new(q.x, q.y, aim.z.max(ground + lift));
     Some((aim, probe))
+}
+
+/// A rules length in centimetres as metres.
+fn cm_to_m(cm: impl Into<u32>) -> Fx {
+    Fx::from_int(cm.into() as i32).div_int(100)
 }
 
 /// A burn pulse event (F3, F5): no weapon, no pool slot.
@@ -488,7 +493,7 @@ impl MatchState {
                 spatial,
                 terrain,
                 weapons: &s.weapons,
-                near_miss: Fx::from_int(f.near_cm as i32).div_int(100),
+                near_miss: cm_to_m(f.near_cm),
                 body: &s.rules.combat.body,
                 vehicles: (!self.vehicles.is_empty()).then_some(&self.vderived),
                 armour: self.armour(),
@@ -605,7 +610,7 @@ impl MatchState {
         if f.patches == 0 {
             landed.clear();
         }
-        let merge = Fx::from_int(f.patch_merge_cm as i32).div_int(100);
+        let merge = cm_to_m(f.patch_merge_cm);
         let ends = tick + lim.patch_ticks;
         let size = Fx::from_int(self.setup.map.size_m);
         for (pt, player) in landed {
@@ -648,8 +653,8 @@ impl MatchState {
             let milli = hp_per_s as u64 * f.pulse_ms as u64;
             ((milli * (n + 1)) / 1000 - (milli * n) / 1000) as u32
         };
-        let radius = Fx::from_int(f.patch_radius_cm as i32).div_int(100);
-        let zmax = Fx::from_int(f.patch_z_cm as i32).div_int(100);
+        let radius = cm_to_m(f.patch_radius_cm);
+        let zmax = cm_to_m(f.patch_z_cm);
         let mut men: Vec<SimId> = Vec::new();
         for k in 0..self.patches.len() {
             let q = self.patches[k];
@@ -729,8 +734,8 @@ impl MatchState {
     /// The patch whose burning ground holds a man's feet at `p`, if any.
     fn patch_at(&self, p: FxVec3) -> Option<&Patch> {
         let f = &self.setup.rules.flame;
-        let radius = Fx::from_int(f.patch_radius_cm as i32).div_int(100);
-        let zmax = Fx::from_int(f.patch_z_cm as i32).div_int(100);
+        let radius = cm_to_m(f.patch_radius_cm);
+        let zmax = cm_to_m(f.patch_z_cm);
         self.patches
             .iter()
             .find(|q| (p.xy() - q.pos.xy()).length() <= radius && (p.z - q.pos.z).abs() <= zmax)
@@ -774,7 +779,7 @@ impl MatchState {
             return;
         }
         let out =
-            Fx::from_int(f.patch_radius_cm as i32).div_int(100) + Fx::from_int(f.step_out_m as i32);
+            cm_to_m(f.patch_radius_cm) + Fx::from_int(f.step_out_m as i32);
         let size = Fx::from_int(self.setup.map.size_m);
         let (c45, s45) = (Fx::from_milli(707), Fx::from_milli(707));
         let mut moves: Vec<(SimId, FxVec2)> = Vec::new();

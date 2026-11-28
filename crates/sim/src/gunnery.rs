@@ -66,6 +66,7 @@ use frontline_content::vehicle::{MountKind, MountSetup, VehicleSetup};
 use frontline_content::{ComponentKind, MatchSetup, SeatRole};
 
 use crate::armour::{BoxPart, Face, deg};
+use crate::combat::SatU16;
 use crate::combat::{Mark, tri};
 use crate::damage::ArmourEv;
 use crate::ecs::{Entities, EntityKind, PlayerId, SimId};
@@ -1633,10 +1634,10 @@ fn mg_fire(
         st.cooldown = w
             .reload_ticks
             .max(w.interval_milli.div_ceil(1000))
-            .min(u16::MAX as u32) as u16;
+            .sat_u16();
     } else {
         // S5a: bursts with pauses (the weapon def's `burst_*`).
-        st.cooldown = crate::combat::burst_cooldown(w, st.shots).min(u16::MAX as u32) as u16;
+        st.cooldown = crate::combat::burst_cooldown(w, st.shots).sat_u16();
     }
 }
 
