@@ -2824,12 +2824,7 @@ impl Planner<'_> {
                     .map(|p| p.pos)
                     .min_by_key(|p| (*p - at).length_sq_raw())
             })
-            .or_else(|| {
-                (0..g.players.len())
-                    .filter(|&q| q != self.me.0 as usize)
-                    .map(|q| g.base_of(PlayerId(q as u8)))
-                    .min_by_key(|p| (*p - at).length_sq_raw())
-            })?;
+            .or_else(|| foe_bases(g, self.me).min_by_key(|p| (*p - at).length_sq_raw()))?;
         let dir = (toward - at).normalize_or_zero();
         if dir == FxVec2::ZERO {
             return None;
@@ -3560,6 +3555,12 @@ fn team_holds(teams: &crate::teams::Teams, me: PlayerId, owner: Option<PlayerId>
     owner.is_some_and(|o| !teams.hostile_id(me, o))
 }
 
+/// The bases of `me`'s hostile players, ascending slot (an ally's base is
+/// not an enemy base).
+fn foe_bases(g: &MatchState, me: PlayerId) -> impl Iterator<Item = FxVec2> + '_ {
+    g.teams.foes(me.0).map(|q| g.base_of(PlayerId(q)))
+}
+
 /// The kind of squad `id`'s task, if any.
 fn kind_of(tasks: &BTreeMap<SquadId, Task>, id: SquadId) -> Option<TaskKind> {
     tasks.get(&id).map(|t| t.kind)
@@ -3591,5 +3592,41 @@ mod tests {
         assert!(team_holds(&teams, me, Some(PlayerId(1))));
         assert!(!team_holds(&teams, me, Some(PlayerId(2))));
         assert!(!team_holds(&teams, me, None));
+    }
+
+    /// S17: `foe_bases` lists the other team's bases only. A 4-slot
+    /// match, slots 0 and 1 against 2 and 3.
+    #[test]
+    fn foe_bases_skip_the_ally() {
+        let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../mods/ww2");
+        let defs = frontline_content::ModDefs::load(&root).unwrap();
+        let req = frontline_content::MatchRequest::skirmish(
+            1,
+            "ww2:germany",
+            "ww2:usa",
+            frontline_content::Difficulty::Normal,
+        );
+        let mut setup = defs.resolve(&req).unwrap();
+        let base = setup.map.bases[0].clone();
+        for at in [[96, 928], [928, 96]] {
+            let mut b = base.clone();
+            b.center = frontline_content::setup::FixedVec2::from_m(at);
+            setup.map.bases.push(b);
+        }
+        let proto = setup.players.clone();
+        setup.players = (0..4)
+            .map(|i| {
+                let mut p = proto[i % 2].clone();
+                p.base = i as u8;
+                p.team = i as u8 / 2;
+                p
+            })
+            .collect();
+        let w = crate::world::World::new_match(setup, 1).unwrap();
+        let g = w.game().unwrap();
+        let want: Vec<FxVec2> = [2u8, 3].iter().map(|&q| g.base_of(PlayerId(q))).collect();
+        let got: Vec<FxVec2> = foe_bases(g, PlayerId(0)).collect();
+        assert_eq!(got, want);
+        assert!(!got.contains(&g.base_of(PlayerId(1))));
     }
 }

@@ -469,7 +469,9 @@ impl Planner<'_> {
             .filter(|&(k, t)| {
                 super::ai_kind(&g.setup, k as u16) == AiKind::Mg
                     && t.faction != mine
-                    && g.setup.players.iter().any(|p| p.faction == t.faction)
+                    && g.teams
+                        .foes(self.me.0)
+                        .any(|q| g.setup.players[q as usize].faction == t.faction)
             })
             .map(|(_, t)| self.weapon_weight(t.weapon))
             .max()
