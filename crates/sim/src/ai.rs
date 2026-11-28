@@ -1209,6 +1209,11 @@ fn sq_m(m: Fx) -> u64 {
     FxVec2::new(m, Fx::ZERO).length_sq_raw()
 }
 
+/// Are `a` and `b` within `r` metres of each other?
+fn within_m(a: FxVec2, b: FxVec2, r: i32) -> bool {
+    (a - b).length_sq_raw() <= sq_m(Fx::from_int(r))
+}
+
 fn dist_m(a: FxVec2, b: FxVec2) -> i64 {
     (a - b).length().floor_int() as i64
 }
@@ -2742,8 +2747,7 @@ impl Planner<'_> {
                 .tasks
                 .get(&m.id)
                 .is_some_and(|t| t.kind == kind && t.point == i as u8);
-            let near =
-                |a: FxVec2, b: FxVec2, r: i32| (a - b).length_sq_raw() <= sq_m(Fx::from_int(r));
+            let near = |a: FxVec2, b: FxVec2, r: i32| within_m(a, b, r);
             // S10a-ai: men sent one by one under a dugout roof come out
             // with the squad order once the shelter ends.
             let sheltered = pt.rel == Rel::Own
@@ -3167,7 +3171,7 @@ impl Planner<'_> {
                         (TaskKind::Defend, goal, i as u8)
                     }
                 };
-                let near = |a: FxVec2, r: i32| (a - goal).length_sq_raw() <= sq_m(Fx::from_int(r));
+                let near = |a: FxVec2, r: i32| within_m(a, goal, r);
                 let on_track = match &sq.order {
                     Order::Idle => near(t.pos, 20),
                     Order::Move { target } | Order::AttackMove { target } => near(*target, 15),
@@ -3272,9 +3276,7 @@ impl Planner<'_> {
             let slack = Fx::from_int(self.g.setup.rules.ai.armour.face_slack_deg as i32)
                 .mul(Fx::PI)
                 .div_int(180);
-            let same = vs
-                .face
-                .is_some_and(|f| (f - at).length_sq_raw() <= sq_m(Fx::from_int(20)));
+            let same = vs.face.is_some_and(|f| within_m(f, at, 20));
             if off > slack && !same {
                 self.ai.emit(
                     self.due,

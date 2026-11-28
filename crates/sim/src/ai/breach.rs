@@ -46,7 +46,7 @@ use frontline_content::MatchSetup;
 use frontline_content::setup::Capability;
 use serde::{Deserialize, Serialize};
 
-use super::{AiKind, AiState, Known, Mine, PointEval, TaskKind, sq_m};
+use super::{AiKind, AiState, Known, Mine, PointEval, TaskKind, sq_m, within_m};
 use crate::command::CommandKind;
 use crate::ecs::{Entities, PlayerId, SimId};
 use crate::fort::{closest_on, crossing, near_segment};
@@ -538,9 +538,8 @@ impl super::Planner<'_> {
                     None => (Fx::from_int(f.stage_m as i32), STAGE_ARRIVE_M),
                 };
                 let spot = self.terrain.clamp(job.crossing + back * stage);
-                let at_spot = (m.lead - spot).length_sq_raw() <= sq_m(Fx::from_int(arrive));
-                let stopped = (m.lead - spot).length_sq_raw() <= sq_m(Fx::from_int(STAGE_ARRIVE_M))
-                    && sq.order == Order::Idle;
+                let at_spot = within_m(m.lead, spot, arrive);
+                let stopped = within_m(m.lead, spot, STAGE_ARRIVE_M) && sq.order == Order::Idle;
                 // Already nearer the crossing than the spot (the smoke man
                 // fell and the spot moved back): never walk back.
                 let nearer =

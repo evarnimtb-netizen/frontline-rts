@@ -32,7 +32,7 @@ use frontline_content::setup::{StockKind, SupplyKind};
 use frontline_content::vehicle::VehicleSetup;
 use serde::{Deserialize, Serialize};
 
-use super::{AiKind, JobKind, Known, KnownVehicle, MyTank, Rel, sq_m};
+use super::{AiKind, JobKind, Known, KnownVehicle, MyTank, Rel, sq_m, within_m};
 use crate::command::CommandKind;
 use crate::ecs::{EntityKind, SimId};
 use crate::fx::{Fx, FxVec2, FxVec3};
@@ -101,7 +101,7 @@ impl AiTruck {
         self.gave_up
             .iter()
             .flatten()
-            .any(|&p| (p - at).length_sq_raw() <= sq_m(Fx::from_int(SETTLE_M)))
+            .any(|&p| within_m(p, at, SETTLE_M))
     }
 }
 
@@ -646,7 +646,7 @@ impl super::Planner<'_> {
             g.supply6.crates.values().any(|c| {
                 c.owner == me
                     && s.stocks[c.def as usize].supply == Some(kind)
-                    && (c.pos - at).length_sq_raw() <= sq_m(Fx::from_int(CRATE_NEAR_M))
+                    && within_m(c.pos, at, CRATE_NEAR_M)
             })
         };
         let far_enough =

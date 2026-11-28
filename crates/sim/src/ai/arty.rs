@@ -140,7 +140,7 @@ use frontline_content::VehicleRole;
 use frontline_content::setup::member_trait;
 
 use super::truck::RoleBuy;
-use super::{Known, KnownVehicle, Mine, PointEval, sq_m};
+use super::{Known, KnownVehicle, Mine, PointEval, sq_m, within_m};
 use crate::command::CommandKind;
 use crate::ecs::{EntityKind, SimId};
 use crate::game::Order;
@@ -1204,7 +1204,7 @@ impl super::Planner<'_> {
             return;
         };
         if !rec.arrived {
-            if (lead - post).length_sq_raw() <= sq_m(Fx::from_int(FO_ARRIVED_M)) {
+            if within_m(lead, post, FO_ARRIVED_M) {
                 rec.arrived = true;
                 self.ai.emit(
                     self.due,
@@ -1215,7 +1215,7 @@ impl super::Planner<'_> {
                 );
             } else {
                 let on_way = matches!(sq.order, Order::Move { target }
-                    if (target - post).length_sq_raw() <= sq_m(Fx::from_int(FO_ARRIVED_M)));
+                    if within_m(target, post, FO_ARRIVED_M));
                 if !on_way && tick >= rec.since + repath {
                     self.ai.emit(
                         self.due,
