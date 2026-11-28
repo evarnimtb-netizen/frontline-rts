@@ -151,7 +151,7 @@ func _update_deck(s: Dictionary, vtypes: Dictionary) -> void:
 		st.albedo_color = DECK_PAD
 		st.roughness = 0.9
 		_deck_pads.material_override = st
-		_deck_pads.custom_aabb = AABB(Vector3(-2048, -256, -2048), Vector3(4096, 1024, 4096))
+		_deck_pads.custom_aabb = RenderBounds.WIDE
 		add_child(_deck_pads)
 	var by_id := {}
 	pad_xf.clear()
@@ -239,7 +239,7 @@ func _make_type(key: String, vt: Dictionary) -> Dictionary:
 		inst.name = "%s_%s" % [key, part]
 		inst.multimesh = mm
 		inst.material_override = _mat
-		inst.custom_aabb = AABB(Vector3(-2048, -256, -2048), Vector3(4096, 1024, 4096))
+		inst.custom_aabb = RenderBounds.WIDE
 		add_child(inst)
 		batches.append(inst)
 	return {"dims": dims, "faction": faction, "batches": batches, "poses": PackedFloat32Array(), "n": 0, "shown": 0}

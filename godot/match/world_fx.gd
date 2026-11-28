@@ -157,7 +157,7 @@ func _make_smoke_batch() -> MultiMeshInstance3D:
 	inst.name = "SmokeClouds"
 	inst.multimesh = mm
 	inst.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	inst.custom_aabb = AABB(Vector3(-2048, -256, -2048), Vector3(4096, 1024, 4096))
+	inst.custom_aabb = RenderBounds.WIDE
 	add_child(inst)
 	_smoke_buf.resize(PUFFS * MAX_CLOUDS * PUFF_STRIDE)
 	return inst
