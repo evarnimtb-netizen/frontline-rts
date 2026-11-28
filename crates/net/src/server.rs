@@ -205,7 +205,7 @@ impl Drop for RelayServer {
 
 #[cfg(test)]
 mod tests {
-    use std::cell::{Cell, RefCell};
+    use std::cell::Cell;
     use std::rc::Rc;
 
     use super::*;
