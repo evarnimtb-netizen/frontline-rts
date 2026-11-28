@@ -32,7 +32,7 @@
 
 use serde::{Deserialize, Serialize};
 
-use super::{AiKind, Known, Mine, MyTank, PointEval, sq_m, within_m};
+use super::{AiKind, ENEMY_EYE_MM, Known, Mine, MyTank, PointEval, sq_m, within_m};
 use crate::command::CommandKind;
 use crate::ecs::SimId;
 use crate::fx::{Fx, FxVec2, FxVec3};
@@ -42,7 +42,6 @@ use crate::game::{Order, SquadId};
 const MEET_REPATH_M: i32 = 25;
 /// Eye heights for the sight lines (mm): an enemy's and the riders' (the
 /// rim).
-const ENEMY_EYE_MM: i32 = 1500;
 const RIDER_EYE_MM: i32 = 1800;
 /// Most transport jobs one AI keeps.
 pub const MAX_TRANSPORTS: usize = 32;

@@ -43,7 +43,9 @@ use frontline_content::tuning::AiGunsTuning;
 use frontline_content::vehicle::VehicleSetup;
 use serde::{Deserialize, Serialize};
 
-use super::{AiKind, Known, KnownVehicle, Mine, MyTank, PointEval, Rel, sq_m, within_m};
+use super::{
+    AiKind, ENEMY_EYE_MM, Known, KnownVehicle, Mine, MyTank, PointEval, Rel, sq_m, within_m,
+};
 use crate::armour::deg;
 use crate::command::CommandKind;
 use crate::ecs::{EntityKind, PlayerId, SimId};
@@ -59,7 +61,6 @@ pub const MAX_GUNS: usize = 8;
 pub const MAX_RECREW_TRIES: usize = 16;
 /// Eye heights of the site's sight lines (mm): the enemy's, the gun's, and
 /// the low line that decides hull-down.
-const ENEMY_EYE_MM: i32 = 1500;
 const GUN_EYE_MM: i32 = 1200;
 const LOW_EYE_MM: i32 = 450;
 /// A site given up for contact moves this far toward the base (m).

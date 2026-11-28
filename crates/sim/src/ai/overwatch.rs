@@ -36,7 +36,8 @@
 use frontline_content::{ItemKind, VehicleRole};
 
 use super::{
-    AiOverwatch, Known, KnownVehicle, MyTank, PointEval, Rel, TaskKind, ThrowPick, sq_m, within_m,
+    AiOverwatch, ENEMY_EYE_MM, Known, KnownVehicle, MyTank, PointEval, Rel, TaskKind, ThrowPick,
+    sq_m, within_m,
 };
 use crate::command::CommandKind;
 use crate::ecs::SimId;
@@ -65,8 +66,6 @@ const CLEAR_STEP_M: i32 = 20;
 const CLEAR_STEPS: i32 = 16;
 /// The threat on the enemy side of a point with no known vehicle (m).
 const ENEMY_SIDE_M: i32 = 150;
-/// Sight-line heights above the ground at the threat (mm).
-const THREAT_EYE_MM: i32 = 1500;
 
 impl super::Planner<'_> {
     /// S7: overwatch, back-off and facing for an assault gun or tank
@@ -440,7 +439,7 @@ impl super::Planner<'_> {
             ),
             None => (Fx::from_int(2), Fx::ONE),
         };
-        let threat = axis.extend(self.terrain.height_at(axis) + Fx::from_milli(THREAT_EYE_MM));
+        let threat = axis.extend(self.terrain.height_at(axis) + Fx::from_milli(ENEMY_EYE_MM));
         let standoff = sq_m(Fx::from_int(r.td_infantry_standoff_m as i32));
         let relocate = sq_m(Fx::from_int(r.relocate_m as i32));
         let n = r.overwatch_candidates.max(1) as i32;

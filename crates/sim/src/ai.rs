@@ -1204,6 +1204,10 @@ pub(crate) fn mix_slot(s: &MatchSetup, t: u16) -> Option<usize> {
     s.rules.ai.mix.iter().position(|m| ty.tags.contains(&m.tag))
 }
 
+/// Height of an enemy soldier's eye above the ground (mm): the sight lines
+/// of the AI's cover and threat checks aim here.
+const ENEMY_EYE_MM: i32 = 1500;
+
 /// Squared distance bound for `m` metres, comparable with `length_sq_raw`.
 fn sq_m(m: Fx) -> u64 {
     FxVec2::new(m, Fx::ZERO).length_sq_raw()
