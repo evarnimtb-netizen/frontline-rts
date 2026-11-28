@@ -47,7 +47,8 @@ func bind(v: MatchView) -> void:
 	if st != null:
 		rotate_with_camera = bool(st.get_value("minimap_rotate"))
 		dock = String(st.get_value("minimap_dock"))
-		st.changed.connect(_on_setting)
+		if not st.changed.is_connected(_on_setting):
+			st.changed.connect(_on_setting)
 
 
 func _on_setting(key: String, value: Variant) -> void:

@@ -29,6 +29,7 @@ func _initialize() -> void:
 func _run() -> void:
 	var session: Node = root.get_node("Session")
 	_test_parse()
+	await _test_click_sound_once()
 	_test_session_flags(session)
 	await _test_menu(session)
 	await _test_three_factions(session)
@@ -39,6 +40,25 @@ func _run() -> void:
 
 
 # --- pure helpers ------------------------------------------------------------------
+
+## A button moved in the tree is added again: it must still get one click
+## sound, not two.
+func _test_click_sound_once() -> void:
+	var holder := Control.new()
+	var other := Control.new()
+	root.add_child(holder)
+	root.add_child(other)
+	var b := Button.new()
+	holder.add_child(b)
+	await process_frame
+	var before := b.pressed.get_connections().size()
+	holder.remove_child(b)
+	other.add_child(b)
+	await process_frame
+	_check(before == 1 and b.pressed.get_connections().size() == 1,
+		"a moved button keeps one click-sound connection (%d, %d)" % [before, b.pressed.get_connections().size()])
+	holder.queue_free()
+	other.queue_free()
 
 func _test_parse() -> void:
 	var good := {

@@ -124,7 +124,7 @@ func _draw_casualties(font: Font) -> void:
 			col = HudStyle.ACCENT
 		else:
 			var left := ceili(float(c.get("bleed_s", 0.0)))
-			text = "%d:%02d" % [left / 60, left % 60]
+			text = UiPalette.mmss(left)
 		var w := HudStyle.text_w(bold, text, HudStyle.FONT_SMALL) + 10.0 if text != "" else 12.0
 		var r := Rect2(sp + Vector2(-w * 0.5, -22.0), Vector2(w, 16.0))
 		HudStyle.box(self, r, Color(UiPalette.BG, 0.8), 3, col if id != picked else HudStyle.TEXT, 2 if id == picked else 1)
