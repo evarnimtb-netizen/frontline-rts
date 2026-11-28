@@ -778,8 +778,7 @@ impl MatchState {
         if f.enabled == 0 || f.step_out == 0 || self.patches.is_empty() {
             return;
         }
-        let out =
-            cm_to_m(f.patch_radius_cm) + Fx::from_int(f.step_out_m as i32);
+        let out = cm_to_m(f.patch_radius_cm) + Fx::from_int(f.step_out_m as i32);
         let size = Fx::from_int(self.setup.map.size_m);
         let (c45, s45) = (Fx::from_milli(707), Fx::from_milli(707));
         let mut moves: Vec<(SimId, FxVec2)> = Vec::new();
