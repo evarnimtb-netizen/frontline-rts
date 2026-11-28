@@ -53,11 +53,21 @@ func load_settings() -> void:
 			if typeof(v) == typeof(DEFAULTS[key]):
 				values[key] = v
 	_has_resolution = cfg.has_section_key(SECTION, "resolution")
-	values.render_scale = clampf(values.render_scale, 0.5, 1.0)
-	values.master_volume = clampf(values.master_volume, 0.0, 1.0)
-	values.sfx_volume = clampf(values.sfx_volume, 0.0, 1.0)
-	if not values.minimap_dock in MINIMAP_DOCKS:
-		values.minimap_dock = DEFAULTS.minimap_dock
+	for key in values:
+		values[key] = sanitise(key, values[key])
+
+
+## `value` brought into the key's range: scales and volumes clamped, an
+## unknown minimap dock back to the default.
+static func sanitise(key: String, value: Variant) -> Variant:
+	match key:
+		"render_scale":
+			return clampf(value, 0.5, 1.0)
+		"master_volume", "sfx_volume":
+			return clampf(value, 0.0, 1.0)
+		"minimap_dock":
+			return value if value in MINIMAP_DOCKS else DEFAULTS.minimap_dock
+	return value
 
 
 func save_settings() -> void:
@@ -77,6 +87,7 @@ func set_value(key: String, value: Variant) -> void:
 	if not DEFAULTS.has(key):
 		push_warning("Settings: unknown key %s" % key)
 		return
+	value = sanitise(key, value)
 	values[key] = value
 	if key == "resolution":
 		_has_resolution = true
