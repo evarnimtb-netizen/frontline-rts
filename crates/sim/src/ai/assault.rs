@@ -462,6 +462,11 @@ impl Planner<'_> {
     fn enemy_mg_weight(&self) -> u64 {
         let g = self.g;
         let mine = g.setup.players[self.me.0 as usize].faction;
+        let foe_factions: Vec<_> = g
+            .teams
+            .foes(self.me.0)
+            .map(|q| g.setup.players[q as usize].faction)
+            .collect();
         g.setup
             .squad_types
             .iter()
@@ -469,9 +474,7 @@ impl Planner<'_> {
             .filter(|&(k, t)| {
                 super::ai_kind(&g.setup, k as u16) == AiKind::Mg
                     && t.faction != mine
-                    && g.teams
-                        .foes(self.me.0)
-                        .any(|q| g.setup.players[q as usize].faction == t.faction)
+                    && foe_factions.contains(&t.faction)
             })
             .map(|(_, t)| self.weapon_weight(t.weapon))
             .max()
