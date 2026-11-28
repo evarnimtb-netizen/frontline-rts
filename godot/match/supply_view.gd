@@ -76,13 +76,4 @@ func _box(k: int, p: Vector3, size: Vector3, yaw: float, col: Color, alpha: floa
 
 
 func _mat(col: Color, alpha: float) -> StandardMaterial3D:
-	var key := "%s/%.2f" % [col.to_html(), alpha]
-	if _mats.has(key):
-		return _mats[key]
-	var m := StandardMaterial3D.new()
-	m.albedo_color = Color(col, alpha)
-	m.roughness = 0.9
-	if alpha < 1.0:
-		m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	_mats[key] = m
-	return m
+	return BlockMat.get_mat(_mats, col, alpha)
