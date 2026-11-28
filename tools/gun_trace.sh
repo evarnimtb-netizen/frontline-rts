@@ -13,16 +13,26 @@ OUT=${1:?usage: tools/gun_trace.sh OUTDIR [SEEDS] [FIRST_SEED] [-o OVERRIDE]...}
 N=${2:-20}
 FIRST=${3:-1}
 shift $(($# < 3 ? $# : 3))
-OV=""
+OVS=()
 while [ $# -gt 0 ]; do
     [ "$1" = "-o" ] && shift
-    OV="$OV --rules-override $1"
+    OVS+=(--rules-override "${1:?-o needs a file}")
     shift
 done
 mkdir -p "$OUT"
 rm -f "$OUT"/*.jsonl
+# Workers get OUT and the override flags through the environment (one flag
+# per line), so paths with spaces or quotes survive.
+export GT_OUT=$OUT
+GT_OVS=$(printf '%s\n' ${OVS[@]+"${OVS[@]}"})
+export GT_OVS
 for s in $(seq "$FIRST" $((FIRST + N - 1))); do
     echo "$s n"
     echo "$s s"
-done | xargs -P 5 -L 1 sh -c 'target/release/frontline-cli skirmish --ai-vs-ai --seed "$1" --minutes 45 --threads 1 $( [ "$2" = s ] && echo --swap-bases ) '"$OV"' --gun-trace "'"$OUT"'/m$1$2.jsonl" >/dev/null 2>&1' sh
+done | xargs -P 5 -L 1 bash -c '
+    seed=$1 side=$2
+    ov=(); [ -z "$GT_OVS" ] || mapfile -t ov <<<"$GT_OVS"
+    swap=(); [ "$side" = s ] && swap=(--swap-bases)
+    exec target/release/frontline-cli skirmish --ai-vs-ai --seed "$seed" --minutes 45 --threads 1 \
+        ${swap[@]+"${swap[@]}"} ${ov[@]+"${ov[@]}"} --gun-trace "$GT_OUT/m$seed$side.jsonl" >/dev/null 2>&1' bash
 python3 -I tools/gun_funnel.py "$OUT"/*.jsonl

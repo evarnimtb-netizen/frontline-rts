@@ -62,18 +62,13 @@ run_one() { # OUT.json OVERRIDES... -- SUBCOMMAND ARGS...
     done
     shift
     args=("$@")
-    local key
+    local f key
+    for f in ${ovs[@]+"${ovs[@]}"}; do ovargs+=(--rules-override "$f"); done
     key=$({
         echo "$WORLD"
-        for f in ${ovs[@]+"${ovs[@]}"}; do
-            shasum -a 256 <"$f"
-            ovargs+=(--rules-override "$f")
-        done
+        for f in ${ovs[@]+"${ovs[@]}"}; do shasum -a 256 <"$f"; done
         printf '%s\n' "${args[@]}"
     } | sha)
-    # The subshell above cannot fill ovargs: build it again here.
-    ovargs=()
-    for f in ${ovs[@]+"${ovs[@]}"}; do ovargs+=(--rules-override "$f"); done
     local dir=$CACHE/$key txt=${out%.json}.txt
     mkdir -p "$(dirname "$out")"
     if [ -z "${BATCH_NO_CACHE:-}" ] && [ -f "$dir/out.json" ]; then
@@ -139,7 +134,6 @@ case "${1:-}" in
         fi
         rc=0
         for s in "skirmish160 1" "skirmish160_oos 101" "skirmish160_s201 201"; do
-            set -- "$@"
             name=${s% *}
             seed=${s#* }
             run_one "$dir/$name.json" "$@" -- skirmish --ai-vs-ai --seed "$seed" --seeds 80 --both-bases --summary --minutes 45 ${map[@]+"${map[@]}"} || rc=1

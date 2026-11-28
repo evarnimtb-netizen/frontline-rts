@@ -93,7 +93,7 @@ for res in $RESOLUTIONS; do
             sleep "$COOLDOWN"
         fi
         first=0
-        load_before="$(python3 -c 'import os; print(*os.getloadavg())')"
+        load_before="$(python3 -I -c 'import os; print(*os.getloadavg())')"
         "$GODOT" --path godot ${driver_args[@]+"${driver_args[@]}"} \
             --rendering-method "$renderer" --resolution "$res" \
             --disable-vsync res://bench.tscn -- \
@@ -103,7 +103,7 @@ for res in $RESOLUTIONS; do
         # check what was actually rendered.
         # Also record the host load: other work on the machine shows up in
         # both frame and sim step times.
-        python3 - "$out" "$res" "$load_before" <<'PY'
+        python3 -I - "$out" "$res" "$load_before" <<'PY'
 import json, os, sys
 d = json.load(open(sys.argv[1]))
 d["host_loadavg_before"] = [float(x) for x in sys.argv[3].split()]
