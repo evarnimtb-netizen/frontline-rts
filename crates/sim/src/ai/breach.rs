@@ -511,7 +511,7 @@ impl super::Planner<'_> {
         let point_pos: FxVec2 = s.map.points[job.point as usize].pos.into();
         let late = tick > self.breach_started(job.point) + f.breach_max_s as u64 * hz;
         let lost = m.strength_pct < 50;
-        let taken = g.points[job.point as usize].owner == Some(me);
+        let taken = super::team_holds(&g.teams, me, g.points[job.point as usize].owner);
         let dropped = check && !self.point_attacked(job.point);
         if late || lost || taken || dropped {
             self.ai.counters.breaches_given_up += 1;

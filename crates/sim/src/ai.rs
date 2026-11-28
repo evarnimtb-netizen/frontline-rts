@@ -3548,6 +3548,12 @@ impl Planner<'_> {
     }
 }
 
+/// Does `me`'s team hold a point owned by `owner` (his own or an ally's)?
+/// Neutral and hostile-held points are not held.
+fn team_holds(teams: &crate::teams::Teams, me: PlayerId, owner: Option<PlayerId>) -> bool {
+    owner.is_some_and(|o| !teams.hostile_id(me, o))
+}
+
 /// The kind of squad `id`'s task, if any.
 fn kind_of(tasks: &BTreeMap<SquadId, Task>, id: SquadId) -> Option<TaskKind> {
     tasks.get(&id).map(|t| t.kind)
@@ -3561,4 +3567,23 @@ fn ring_slot(at: FxVec2, k: u32) -> FxVec2 {
     // k · 2.1 rad keeps successive squads well apart on the ring.
     let (s, c) = Fx::from_ratio(k as i64 * 2100, 1000).wrap_angle().sin_cos();
     at + FxVec2::new(c, s) * Fx::from_int(8)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::teams::Teams;
+
+    /// S17: a point an ally holds counts as held (a breach or flame job
+    /// there is done); a neutral or hostile one does not.
+    #[test]
+    fn team_holds_counts_allies_not_foes_or_neutral() {
+        // Players 0 and 1 are allies, 2 is alone.
+        let teams = Teams::new(&[0, 0, 1], false);
+        let me = PlayerId(0);
+        assert!(team_holds(&teams, me, Some(PlayerId(0))));
+        assert!(team_holds(&teams, me, Some(PlayerId(1))));
+        assert!(!team_holds(&teams, me, Some(PlayerId(2))));
+        assert!(!team_holds(&teams, me, None));
+    }
 }
