@@ -1510,7 +1510,7 @@ impl S13Player {
         ai: Option<&frontline_sim::ai::AiState>,
         s7: &frontline_sim::game::S7Counters,
     ) -> S13Player {
-        let short = |id: &str| id.split_once(':').map_or(id, |x| x.1).to_owned();
+        let short = |id: &str| short_id(id).to_owned();
         let mut p = S13Player {
             ai: ai.map_or([0; 4], |a| Self::ai_counters(&a.counters)),
             ..Default::default()
@@ -3282,7 +3282,6 @@ pub fn skirmish(args: &SkirmishArgs) -> Result<SkirmishReport> {
 
     let g = world.game().expect("match world");
     let s = g.setup();
-    let snap = world.snapshot();
     let (result, winner) = match g.outcome() {
         Outcome::Won { winner } => ("won", Some(winner.0)),
         Outcome::Draw => ("draw", None),
@@ -3296,463 +3295,23 @@ pub fn skirmish(args: &SkirmishArgs) -> Result<SkirmishReport> {
             .map(|(n, v)| (n.to_string(), *v))
             .collect()
     };
+    let ctx = PlayerReportCtx {
+        world: &world,
+        fielded: &fielded,
+        pop_at: &pop_at,
+        gun_refused: &gun_refused,
+        downed_peak: &downed_peak,
+        how_first: &how_first,
+        light_bombs: &light_bombs,
+        s10b_ordered: &s10b_ordered,
+        s10b_ai_seen: &s10b_ai_seen,
+        death_places: &death_places,
+        s10c_seen: &s10c_seen,
+        squads_at: &squads_at,
+        hz,
+    };
     let players = (0..s.players.len())
-        .map(|p| {
-            let pl = &g.players()[p];
-            let ps = &snap.players[p];
-            let ai = g.ai(PlayerId(p as u8));
-            let owned = |o: &PlayerId| o.0 as usize == p;
-            let mut armour = std::mem::take(&mut tally.players[p]);
-            let tag_bought = |tag: &str| {
-                fielded
-                    .values()
-                    .filter(|(o, t)| owned(o) && s.type_has_tag(*t, tag))
-                    .count() as u32
-            };
-            armour.vehicles_bought = tag_bought("vehicle");
-            armour.at_teams_bought = tag_bought("at");
-            armour.kills_by = names(&pl.kills_by);
-            // Kills by own tank weapons and rockets, valued at the enemy
-            // rifleman's share (the knock-outs were counted as they came).
-            let man = (0..s.players.len())
-                .filter(|&q| q != p)
-                .map(|q| tally.man_value[q])
-                .max()
-                .unwrap_or(0);
-            let k = |c: u16| pl.kills_by[c as usize];
-            armour.tank_mp_killed +=
-                man * (k(kill_class::TANK_AP) + k(kill_class::TANK_HE) + k(kill_class::VEHICLE_MG));
-            armour.at_mp_killed += man * k(kill_class::ROCKET);
-            let at_cost = s.factions[s.players[p].faction as usize]
-                .roster
-                .iter()
-                .find(|&&t| s.type_has_tag(t, "at"))
-                .map(|&t| &s.squad_types[t as usize])
-                .map_or(0, |t| t.cost / t.men.max(1) as u32);
-            armour.at_mp_lost = tally.at_men_lost[p] * at_cost;
-            armour.at_shots = pl.rockets;
-            // S3c: crew counters, and the abandoned still standing or
-            // scrapped by the cap.
-            armour.captures = pl.crew.captured;
-            armour.crew_bailed = pl.crew.bailed;
-            armour.crew_out = pl.crew.out;
-            armour.crew_home = pl.crew.home;
-            if pl.crew.scrapped > 0 {
-                armour
-                    .abandoned_fates
-                    .insert("scrapped".into(), pl.crew.scrapped);
-            }
-            let standing = g
-                .vehicles()
-                .iter()
-                .filter(|(id, vs)| {
-                    vs.abandoned.is_some() && world.entities().owner()[id.index()].0 as usize == p
-                })
-                .count() as u32;
-            if standing > 0 {
-                armour.abandoned_fates.insert("standing".into(), standing);
-            }
-            if let Some(a) = ai {
-                let c = &a.counters;
-                armour.escorts_started = c.escorts_started;
-                armour.escorts_reached = c.escorts_reached;
-                armour.escorts_released = c.escorts_released;
-                armour.satchels_at_vehicles = c.satchels_at_vehicles;
-                armour.repairs = c.repairs;
-                armour.retreats = c.retreats;
-                armour.faces = c.faces;
-                armour.suppress_orders = c.suppress_orders;
-                armour.bounds = c.bounds;
-                armour.at_hunts = c.at_hunts;
-                armour.satchel_hunts = c.satchel_hunts;
-                let mut m = BTreeMap::new();
-                for (k, v) in [
-                    ("rearms", c.rearms),
-                    ("hunts_kept_unseen", c.hunts_kept_unseen),
-                    ("hunt_throws", c.hunt_throws),
-                    ("second_bases", c.second_bases),
-                    ("at_stuck_hunts", c.at_stuck_hunts),
-                    ("at_follows", c.at_follows),
-                    ("recrews", c.recrews),
-                    ("crew_retreats", c.crew_retreats),
-                    ("denials", c.denials),
-                ] {
-                    m.insert(k.to_string(), v);
-                }
-                for (k, &v) in c.hunt_ends.iter().enumerate() {
-                    m.insert(
-                        format!("hunt_end_{}", frontline_sim::ai::HUNT_END_NAMES[k]),
-                        v,
-                    );
-                }
-                armour.ai_s3c = m;
-            }
-            PlayerReport {
-                player: p as u8,
-                faction: faction(p),
-                base: s.players[p].base,
-                difficulty: format!("{:?}", s.players[p].difficulty).to_lowercase(),
-                defeat: pl.defeat.map(|d| format!("{d:?}").to_lowercase()),
-                tickets: pl.tickets,
-                manpower: pl.manpower,
-                kills: pl.kills,
-                losses: pl.losses,
-                squads_fielded: fielded.values().filter(|(o, _)| owned(o)).count() as u32,
-                squads_alive: g.squads().values().filter(|q| owned(&q.owner)).count() as u32,
-                soldiers_alive: snap
-                    .soldier_owner
-                    .iter()
-                    .filter(|o| **o as usize == p)
-                    .count() as u32,
-                points_held: ps.points_held,
-                hold_s: ps.hold_s,
-                ai_commands: ai.map_or(0, |a| a.issued),
-                ai_rejected: ai.map_or(0, |a| a.rejected),
-                trenches_planned: ai.map_or(0, |a| a.trenches.len() as u32),
-                armour,
-                s3c: std::mem::take(&mut s3c.players[p]),
-                s4: S4Player {
-                    bought: ai.map_or_else(BTreeMap::new, |a| {
-                        a.counters
-                            .bought
-                            .iter()
-                            .enumerate()
-                            .filter(|(_, n)| **n > 0)
-                            .map(|(t, &n)| {
-                                let id = &s.squad_types[t].id;
-                                (
-                                    id.split_once(':').map_or(id.as_str(), |x| x.1).to_owned(),
-                                    n,
-                                )
-                            })
-                            .collect()
-                    }),
-                    panzerfausts: pl.s4.single_shots,
-                    pickups: pl.s4.pickups,
-                    pop_at_min: pop_at.get(p).copied().unwrap_or([None; 3]),
-                    pop_cap_holds: ai.map_or(0, |a| a.counters.pop_cap_holds),
-                    pzf_hunts: ai.map_or(0, |a| a.counters.pzf_hunts),
-                    capture_orders: ai.map_or(0, |a| a.counters.capture_orders),
-                },
-                s5a: S5aPlayer {
-                    fired: pl.ammo.fired,
-                    paid_micro: pl.ammo.paid,
-                    refilled: pl.ammo.refilled,
-                    paused_s: pl.ammo.paused_ticks / s.tick_hz.max(1),
-                    kills_by: pl.kills_by,
-                    ai: ai.map_or_else(S5aAi::default, |a| S5aAi::of(&a.counters)),
-                },
-                s5b: pl.fm,
-                s11a1: S11a1Player {
-                    s11: pl.s11,
-                    ai: ai.map_or([0; 15], |a| S11a1Player::ai_counters(&a.counters)),
-                    gun_refused: gun_refused.get(p).copied().unwrap_or(0),
-                },
-                s11a2: S11a2Player {
-                    s: pl.s11a2,
-                    ai: ai.map_or([0; 6], |a| S11a2Player::ai_counters(&a.counters)),
-                },
-                s12: S12Player {
-                    s: pl.s12,
-                    ai: ai.map_or([0; 6], |a| S12Player::ai_counters(&a.counters)),
-                    kills_by: pl.kills_by,
-                    losses: pl.losses,
-                    downed_peak: downed_peak.get(p).copied().unwrap_or(0),
-                    seconds: world.tick() as f64 / hz as f64,
-                },
-                s13: S13Player::of(s, s.players[p].faction, ai, &pl.s7),
-                s14: {
-                    let mut x = S14Player::of(&pl.s14, ai.map(|a| &a.counters));
-                    x.oldest_job_s = ai.map_or(0.0, |a| {
-                        let t = world.tick();
-                        let age = a
-                            .flame
-                            .jobs
-                            .values()
-                            .map(|j| t.saturating_sub(j.since))
-                            .max();
-                        age.unwrap_or(0) as f64 / hz as f64
-                    });
-                    x
-                },
-                s15: {
-                    let mut x = S15Player::of(&pl.s15, ai.map(|a| &a.counters));
-                    x.oldest_job_s = ai.map_or(0.0, |a| {
-                        let t = world.tick();
-                        let age = a
-                            .riders
-                            .jobs
-                            .iter()
-                            .map(|j| t.saturating_sub(j.phase_at))
-                            .max();
-                        age.unwrap_or(0) as f64 / hz as f64
-                    });
-                    x
-                },
-                s11b: {
-                    let bought_tagged = |tag: &str| -> u32 {
-                        ai.map_or(0, |a| {
-                            a.counters
-                                .bought
-                                .iter()
-                                .enumerate()
-                                .filter(|(t, _)| s.type_has_tag(*t as u16, tag))
-                                .map(|(_, &n)| n)
-                                .sum()
-                        })
-                    };
-                    // The howitzer cards' vehicle types.
-                    let how_kills: u32 = s
-                        .squad_types
-                        .iter()
-                        .enumerate()
-                        .filter(|(t, _)| s.type_has_tag(*t as u16, "field_howitzer"))
-                        .filter_map(|(_, ty)| ty.vehicle)
-                        .collect::<BTreeSet<_>>()
-                        .into_iter()
-                        .map(|v| pl.s7.kills_by_vehicle.get(v as usize).copied().unwrap_or(0))
-                        .sum();
-                    S11bPlayer {
-                        s: pl.s11b,
-                        ai: ai.map_or([0; 4], |a| S11bPlayer::ai_counters(&a.counters)),
-                        how_bought: bought_tagged("field_howitzer"),
-                        light_bought: bought_tagged("light_mortar"),
-                        mortar_bought: bought_tagged("mortar"),
-                        how_kills,
-                        rg_kills: pl
-                            .kills_by
-                            .get(kill_class::RIFLE_GRENADE as usize)
-                            .copied()
-                            .unwrap_or(0),
-                        how_first_s: how_first.get(p).copied().flatten(),
-                        light_bombs: light_bombs.get(p).copied().unwrap_or(0),
-                    }
-                },
-                s5b_ai: ai.map_or_else(S5bAi::default, |a| S5bAi::of(&a.counters)),
-                s6: g.supply6().accounts.get(p).copied().unwrap_or_default(),
-                s6_stock_held_g: g
-                    .supply6()
-                    .structures
-                    .values()
-                    .filter(|x| x.owner.0 as usize == p)
-                    .map(|x| x.stock_g.iter().map(|&v| v as u64).sum::<u64>())
-                    .sum(),
-                s6_tank_crate_runs: ai.map_or(0, |a| a.counters.tank_crate_runs),
-                s6_crate_pickups: ai.map_or(0, |a| a.counters.s6_crate_pickups),
-                s7: {
-                    let short = |id: &str| id.split_once(':').map_or(id, |x| x.1).to_owned();
-                    let named = |v: &[u32]| {
-                        s.vehicles
-                            .iter()
-                            .zip(v)
-                            .map(|(vt, &n)| (short(&vt.id), n))
-                            .collect::<BTreeMap<_, _>>()
-                    };
-                    let roster = s
-                        .factions
-                        .get(s.players[p].faction as usize)
-                        .map_or(&[][..], |f| &f.roster[..]);
-                    S7Player {
-                        kills_by_vehicle: named(&pl.s7.kills_by_vehicle),
-                        kos_by_vehicle: named(&pl.s7.kos_by_vehicle),
-                        open_top_throws: pl.s7.open_top_throws,
-                        open_top_hits: pl.s7.open_top_hits,
-                        open_top_throw_orders: ai.map_or(0, |a| a.counters.open_top_throws),
-                        overwatch_holds: ai.map_or(0, |a| a.counters.overwatch_holds),
-                        relocations: ai.map_or(0, |a| a.counters.relocations),
-                        open_top_backoffs: ai.map_or(0, |a| a.counters.open_top_backoffs),
-                        card_cost: roster
-                            .iter()
-                            .filter_map(|&t| s.squad_types.get(t as usize))
-                            .map(|t| (short(&t.id), t.cost))
-                            .collect(),
-                        vehicle_card: roster
-                            .iter()
-                            .filter_map(|&t| s.squad_types.get(t as usize))
-                            .filter_map(|t| {
-                                let v = s.vehicles.get(t.vehicle? as usize)?;
-                                Some((short(&v.id), short(&t.id)))
-                            })
-                            .collect(),
-                        tank_td_vehicles: roster
-                            .iter()
-                            .filter_map(|&t| s.squad_types.get(t as usize))
-                            .filter_map(|t| s.vehicles.get(t.vehicle? as usize))
-                            .filter(|v| {
-                                matches!(
-                                    v.role,
-                                    frontline_content::VehicleRole::Tank
-                                        | frontline_content::VehicleRole::AssaultGun
-                                        | frontline_content::VehicleRole::TankDestroyer
-                                )
-                            })
-                            .map(|v| short(&v.id))
-                            .collect(),
-                        gun_vehicles: roster
-                            .iter()
-                            .filter_map(|&t| s.squad_types.get(t as usize))
-                            .filter_map(|t| s.vehicles.get(t.vehicle? as usize))
-                            .filter(|v| v.role == frontline_content::VehicleRole::AtGun)
-                            .map(|v| short(&v.id))
-                            .collect(),
-                    }
-                },
-                s8a: pl.s8a,
-                s8a_obj: ai.map_or((0, 0, 0, 0), |a| {
-                    let c = &a.counters;
-                    (c.obj_rides, c.obj_ride_ticks, c.obj_walk_ticks, c.obj_lost)
-                }),
-                s8b_ai: ai.map_or([0; 8], |a| {
-                    let c = &a.counters;
-                    [
-                        c.recon_stops,
-                        c.recon_backoffs,
-                        c.recon_fails,
-                        c.truck_fails,
-                        c.truck_flees,
-                        c.truck_serves,
-                        c.stranded_served,
-                        c.truck_drops_ordered,
-                    ]
-                }),
-                s9: pl.s9,
-                s10: S10Player {
-                    fort: g.fort().accounts.get(p).cloned().unwrap_or_default(),
-                    ai: ai.map_or([0; 14], |a| S10Player::ai_counters(&a.counters)),
-                    works_done: g
-                        .fort()
-                        .accounts
-                        .get(p)
-                        .map(|a| {
-                            a.works_done
-                                .iter()
-                                .enumerate()
-                                .filter(|(_, n)| **n > 0)
-                                .map(|(k, &n)| {
-                                    let id = &s.forts[k].id;
-                                    let short = id.split_once(':').map_or(id.as_str(), |x| x.1);
-                                    (short.to_string(), n)
-                                })
-                                .collect()
-                        })
-                        .unwrap_or_default(),
-                    works_non_wire: g.fort().accounts.get(p).map_or(0, |a| {
-                        a.works_done
-                            .iter()
-                            .enumerate()
-                            .filter(|(k, _)| s.forts[*k].wire.is_none())
-                            .map(|(_, &n)| n)
-                            .sum()
-                    }),
-                    hq_roofs: g.fort().accounts.get(p).map_or(0, |a| {
-                        a.works_done
-                            .iter()
-                            .enumerate()
-                            .filter(|(k, _)| {
-                                s.forts[*k].shape == frontline_content::setup::FortShape::OverHq
-                            })
-                            .map(|(_, &n)| n)
-                            .sum()
-                    }),
-                    enemy_wire_built: g
-                        .fort()
-                        .accounts
-                        .iter()
-                        .enumerate()
-                        .filter(|(q, _)| *q != p)
-                        .map(|(_, a)| a.wire_built)
-                        .sum(),
-                    hq_built: g
-                        .supply6()
-                        .accounts
-                        .get(p)
-                        .is_some_and(|a| a.hq_built_at > 0),
-                    s10b_ordered: s10b_ordered.per_player.get(p).copied().unwrap_or(0),
-                    s10b_ai: ai.map_or([0; 14], |a| S10Player::s10b_ai_counters(&a.counters)),
-                    bunker_why: ai.map_or([0; 16], |a| a.counters.bunker_why),
-                    s10b_chances: s10b_ai_seen.chances.get(p).copied().unwrap_or(0),
-                    s10b_materials_g: s10b_ai_seen.materials_g.get(p).copied().unwrap_or(0),
-                    s10b_materials_micro: s10b_ai_seen.materials_g.get(p).copied().unwrap_or(0)
-                        * s.rules
-                            .fortify
-                            .as_ref()
-                            .map_or(0, |f| f.construction_mp_per_t as u64),
-                    income_mp: s.rules.start_manpower as u64
-                        + s.rules.income_per_min as u64
-                            * (world.tick() / (60 * s.tick_hz.max(1) as u64)),
-                    new_cards_bought: fielded
-                        .values()
-                        .filter(|(o, t)| {
-                            owned(o) && {
-                                let id = &s.squad_types[*t as usize].id;
-                                let short = id.split_once(':').map_or(id.as_str(), |x| x.1);
-                                S10A_CARDS.contains(&short)
-                            }
-                        })
-                        .count() as u32,
-                },
-                death_places: death_places.per.get(p).copied().unwrap_or([0; 6]),
-                s10c: {
-                    let mut c = s10c_seen.per.get(p).cloned().unwrap_or_default();
-                    if let Some(a) = ai {
-                        c.ai = S10cPlayer::ai_counters(&a.counters);
-                        c.front_why = a.counters.front_why;
-                        c.mine_want_why = a.counters.mine_want_why;
-                    }
-                    c
-                },
-                squads_at_min: squads_at.get(p).copied().unwrap_or([None; 5]),
-                s9_ai: ai.map_or([0; 7], |a| {
-                    let c = &a.counters;
-                    [
-                        c.gun_unhitches,
-                        c.guns_in_cover,
-                        c.gun_ai_fails,
-                        c.gun_pits,
-                        c.gun_relays,
-                        c.gun_recrew_orders,
-                        c.gun_resites,
-                    ]
-                }),
-                s8b_ride: ai.map_or([0; 6], |a| {
-                    let c = &a.counters;
-                    [
-                        c.obj_board_ticks,
-                        c.obj_foot_ticks,
-                        c.unload_exposed as u64,
-                        c.unload_arrived as u64,
-                        c.unload_stuck as u64,
-                        c.unload_fire as u64,
-                    ]
-                }),
-                s8a_ai: ai.map_or([0; 5], |a| {
-                    let c = &a.counters;
-                    [
-                        c.transport_loads,
-                        c.transport_rides,
-                        c.transport_unloads,
-                        c.transport_unloads_fire,
-                        c.transport_fails,
-                    ]
-                }),
-                s8a_cards: {
-                    let roster = s
-                        .factions
-                        .get(s.players[p].faction as usize)
-                        .map_or(&[][..], |f| &f.roster[..]);
-                    roster
-                        .iter()
-                        .filter_map(|&t| s.squad_types.get(t as usize))
-                        .filter(|t| {
-                            t.vehicle
-                                .and_then(|v| s.vehicles.get(v as usize))
-                                .is_some_and(|v| v.transport.is_some())
-                        })
-                        .map(|t| t.id.split_once(':').map_or(&t.id[..], |x| x.1).to_owned())
-                        .collect()
-                },
-            }
-        })
+        .map(|p| player_report(p, &ctx, &mut tally, &mut s3c))
         .collect::<Vec<PlayerReport>>();
     let st = world.stats();
     let mut kills = [0u32; kill_class::COUNT];
@@ -3859,6 +3418,514 @@ pub fn skirmish(args: &SkirmishArgs) -> Result<SkirmishReport> {
         timing,
         wall_ms: round3(wall.as_secs_f64() * 1e3),
     })
+}
+
+/// Read-only views of the per-tick observers [`player_report`] reads.
+struct PlayerReportCtx<'a> {
+    world: &'a World,
+    fielded: &'a BTreeMap<SquadId, (PlayerId, u16)>,
+    pop_at: &'a [[Option<u32>; 3]],
+    gun_refused: &'a [u32],
+    downed_peak: &'a [u32],
+    how_first: &'a [Option<u32>],
+    light_bombs: &'a [u32],
+    s10b_ordered: &'a S10bOrdered,
+    s10b_ai_seen: &'a S10bAiSeen,
+    death_places: &'a DeathPlaces,
+    s10c_seen: &'a S10cSeen,
+    squads_at: &'a [[Option<[u32; 2]>; 5]],
+    hz: u64,
+}
+
+/// One player's end-of-match report. Takes that player's armour and S3c
+/// tallies out of `tally` and `s3c` (each player once).
+fn player_report(
+    p: usize,
+    c: &PlayerReportCtx<'_>,
+    tally: &mut ArmourTally,
+    s3c: &mut S3cTally,
+) -> PlayerReport {
+    let PlayerReportCtx {
+        world,
+        fielded,
+        pop_at,
+        gun_refused,
+        downed_peak,
+        how_first,
+        light_bombs,
+        s10b_ordered,
+        s10b_ai_seen,
+        death_places,
+        s10c_seen,
+        squads_at,
+        hz,
+    } = *c;
+    let g = world.game().expect("match world");
+    let s = g.setup();
+    let snap = world.snapshot();
+    let faction = |p: usize| s.factions[s.players[p].faction as usize].id.clone();
+    let names = |k: &[u32]| -> BTreeMap<String, u32> {
+        kill_class::NAMES
+            .iter()
+            .zip(k)
+            .map(|(n, v)| (n.to_string(), *v))
+            .collect()
+    };
+    let pl = &g.players()[p];
+    let ps = &snap.players[p];
+    let ai = g.ai(PlayerId(p as u8));
+    let owned = |o: &PlayerId| o.0 as usize == p;
+    let mut armour = std::mem::take(&mut tally.players[p]);
+    let tag_bought = |tag: &str| {
+        fielded
+            .values()
+            .filter(|(o, t)| owned(o) && s.type_has_tag(*t, tag))
+            .count() as u32
+    };
+    armour.vehicles_bought = tag_bought("vehicle");
+    armour.at_teams_bought = tag_bought("at");
+    armour.kills_by = names(&pl.kills_by);
+    // Kills by own tank weapons and rockets, valued at the enemy
+    // rifleman's share (the knock-outs were counted as they came).
+    let man = (0..s.players.len())
+        .filter(|&q| q != p)
+        .map(|q| tally.man_value[q])
+        .max()
+        .unwrap_or(0);
+    let k = |c: u16| pl.kills_by[c as usize];
+    armour.tank_mp_killed +=
+        man * (k(kill_class::TANK_AP) + k(kill_class::TANK_HE) + k(kill_class::VEHICLE_MG));
+    armour.at_mp_killed += man * k(kill_class::ROCKET);
+    let at_cost = s.factions[s.players[p].faction as usize]
+        .roster
+        .iter()
+        .find(|&&t| s.type_has_tag(t, "at"))
+        .map(|&t| &s.squad_types[t as usize])
+        .map_or(0, |t| t.cost / t.men.max(1) as u32);
+    armour.at_mp_lost = tally.at_men_lost[p] * at_cost;
+    armour.at_shots = pl.rockets;
+    // S3c: crew counters, and the abandoned still standing or
+    // scrapped by the cap.
+    armour.captures = pl.crew.captured;
+    armour.crew_bailed = pl.crew.bailed;
+    armour.crew_out = pl.crew.out;
+    armour.crew_home = pl.crew.home;
+    if pl.crew.scrapped > 0 {
+        armour
+            .abandoned_fates
+            .insert("scrapped".into(), pl.crew.scrapped);
+    }
+    let standing = g
+        .vehicles()
+        .iter()
+        .filter(|(id, vs)| {
+            vs.abandoned.is_some() && world.entities().owner()[id.index()].0 as usize == p
+        })
+        .count() as u32;
+    if standing > 0 {
+        armour.abandoned_fates.insert("standing".into(), standing);
+    }
+    if let Some(a) = ai {
+        let c = &a.counters;
+        armour.escorts_started = c.escorts_started;
+        armour.escorts_reached = c.escorts_reached;
+        armour.escorts_released = c.escorts_released;
+        armour.satchels_at_vehicles = c.satchels_at_vehicles;
+        armour.repairs = c.repairs;
+        armour.retreats = c.retreats;
+        armour.faces = c.faces;
+        armour.suppress_orders = c.suppress_orders;
+        armour.bounds = c.bounds;
+        armour.at_hunts = c.at_hunts;
+        armour.satchel_hunts = c.satchel_hunts;
+        let mut m = BTreeMap::new();
+        for (k, v) in [
+            ("rearms", c.rearms),
+            ("hunts_kept_unseen", c.hunts_kept_unseen),
+            ("hunt_throws", c.hunt_throws),
+            ("second_bases", c.second_bases),
+            ("at_stuck_hunts", c.at_stuck_hunts),
+            ("at_follows", c.at_follows),
+            ("recrews", c.recrews),
+            ("crew_retreats", c.crew_retreats),
+            ("denials", c.denials),
+        ] {
+            m.insert(k.to_string(), v);
+        }
+        for (k, &v) in c.hunt_ends.iter().enumerate() {
+            m.insert(
+                format!("hunt_end_{}", frontline_sim::ai::HUNT_END_NAMES[k]),
+                v,
+            );
+        }
+        armour.ai_s3c = m;
+    }
+    PlayerReport {
+        player: p as u8,
+        faction: faction(p),
+        base: s.players[p].base,
+        difficulty: format!("{:?}", s.players[p].difficulty).to_lowercase(),
+        defeat: pl.defeat.map(|d| format!("{d:?}").to_lowercase()),
+        tickets: pl.tickets,
+        manpower: pl.manpower,
+        kills: pl.kills,
+        losses: pl.losses,
+        squads_fielded: fielded.values().filter(|(o, _)| owned(o)).count() as u32,
+        squads_alive: g.squads().values().filter(|q| owned(&q.owner)).count() as u32,
+        soldiers_alive: snap
+            .soldier_owner
+            .iter()
+            .filter(|o| **o as usize == p)
+            .count() as u32,
+        points_held: ps.points_held,
+        hold_s: ps.hold_s,
+        ai_commands: ai.map_or(0, |a| a.issued),
+        ai_rejected: ai.map_or(0, |a| a.rejected),
+        trenches_planned: ai.map_or(0, |a| a.trenches.len() as u32),
+        armour,
+        s3c: std::mem::take(&mut s3c.players[p]),
+        s4: S4Player {
+            bought: ai.map_or_else(BTreeMap::new, |a| {
+                a.counters
+                    .bought
+                    .iter()
+                    .enumerate()
+                    .filter(|(_, n)| **n > 0)
+                    .map(|(t, &n)| {
+                        let id = &s.squad_types[t].id;
+                        (short_id(id).to_owned(), n)
+                    })
+                    .collect()
+            }),
+            panzerfausts: pl.s4.single_shots,
+            pickups: pl.s4.pickups,
+            pop_at_min: pop_at.get(p).copied().unwrap_or([None; 3]),
+            pop_cap_holds: ai.map_or(0, |a| a.counters.pop_cap_holds),
+            pzf_hunts: ai.map_or(0, |a| a.counters.pzf_hunts),
+            capture_orders: ai.map_or(0, |a| a.counters.capture_orders),
+        },
+        s5a: S5aPlayer {
+            fired: pl.ammo.fired,
+            paid_micro: pl.ammo.paid,
+            refilled: pl.ammo.refilled,
+            paused_s: pl.ammo.paused_ticks / s.tick_hz.max(1),
+            kills_by: pl.kills_by,
+            ai: ai.map_or_else(S5aAi::default, |a| S5aAi::of(&a.counters)),
+        },
+        s5b: pl.fm,
+        s11a1: S11a1Player {
+            s11: pl.s11,
+            ai: ai.map_or([0; 15], |a| S11a1Player::ai_counters(&a.counters)),
+            gun_refused: gun_refused.get(p).copied().unwrap_or(0),
+        },
+        s11a2: S11a2Player {
+            s: pl.s11a2,
+            ai: ai.map_or([0; 6], |a| S11a2Player::ai_counters(&a.counters)),
+        },
+        s12: S12Player {
+            s: pl.s12,
+            ai: ai.map_or([0; 6], |a| S12Player::ai_counters(&a.counters)),
+            kills_by: pl.kills_by,
+            losses: pl.losses,
+            downed_peak: downed_peak.get(p).copied().unwrap_or(0),
+            seconds: world.tick() as f64 / hz as f64,
+        },
+        s13: S13Player::of(s, s.players[p].faction, ai, &pl.s7),
+        s14: {
+            let mut x = S14Player::of(&pl.s14, ai.map(|a| &a.counters));
+            x.oldest_job_s = ai.map_or(0.0, |a| {
+                let t = world.tick();
+                let age = a
+                    .flame
+                    .jobs
+                    .values()
+                    .map(|j| t.saturating_sub(j.since))
+                    .max();
+                age.unwrap_or(0) as f64 / hz as f64
+            });
+            x
+        },
+        s15: {
+            let mut x = S15Player::of(&pl.s15, ai.map(|a| &a.counters));
+            x.oldest_job_s = ai.map_or(0.0, |a| {
+                let t = world.tick();
+                let age = a
+                    .riders
+                    .jobs
+                    .iter()
+                    .map(|j| t.saturating_sub(j.phase_at))
+                    .max();
+                age.unwrap_or(0) as f64 / hz as f64
+            });
+            x
+        },
+        s11b: {
+            let bought_tagged = |tag: &str| -> u32 {
+                ai.map_or(0, |a| {
+                    a.counters
+                        .bought
+                        .iter()
+                        .enumerate()
+                        .filter(|(t, _)| s.type_has_tag(*t as u16, tag))
+                        .map(|(_, &n)| n)
+                        .sum()
+                })
+            };
+            // The howitzer cards' vehicle types.
+            let how_kills: u32 = s
+                .squad_types
+                .iter()
+                .enumerate()
+                .filter(|(t, _)| s.type_has_tag(*t as u16, "field_howitzer"))
+                .filter_map(|(_, ty)| ty.vehicle)
+                .collect::<BTreeSet<_>>()
+                .into_iter()
+                .map(|v| pl.s7.kills_by_vehicle.get(v as usize).copied().unwrap_or(0))
+                .sum();
+            S11bPlayer {
+                s: pl.s11b,
+                ai: ai.map_or([0; 4], |a| S11bPlayer::ai_counters(&a.counters)),
+                how_bought: bought_tagged("field_howitzer"),
+                light_bought: bought_tagged("light_mortar"),
+                mortar_bought: bought_tagged("mortar"),
+                how_kills,
+                rg_kills: pl
+                    .kills_by
+                    .get(kill_class::RIFLE_GRENADE as usize)
+                    .copied()
+                    .unwrap_or(0),
+                how_first_s: how_first.get(p).copied().flatten(),
+                light_bombs: light_bombs.get(p).copied().unwrap_or(0),
+            }
+        },
+        s5b_ai: ai.map_or_else(S5bAi::default, |a| S5bAi::of(&a.counters)),
+        s6: g.supply6().accounts.get(p).copied().unwrap_or_default(),
+        s6_stock_held_g: g
+            .supply6()
+            .structures
+            .values()
+            .filter(|x| x.owner.0 as usize == p)
+            .map(|x| x.stock_g.iter().map(|&v| v as u64).sum::<u64>())
+            .sum(),
+        s6_tank_crate_runs: ai.map_or(0, |a| a.counters.tank_crate_runs),
+        s6_crate_pickups: ai.map_or(0, |a| a.counters.s6_crate_pickups),
+        s7: {
+            let short = |id: &str| short_id(id).to_owned();
+            let named = |v: &[u32]| {
+                s.vehicles
+                    .iter()
+                    .zip(v)
+                    .map(|(vt, &n)| (short(&vt.id), n))
+                    .collect::<BTreeMap<_, _>>()
+            };
+            let roster = s
+                .factions
+                .get(s.players[p].faction as usize)
+                .map_or(&[][..], |f| &f.roster[..]);
+            S7Player {
+                kills_by_vehicle: named(&pl.s7.kills_by_vehicle),
+                kos_by_vehicle: named(&pl.s7.kos_by_vehicle),
+                open_top_throws: pl.s7.open_top_throws,
+                open_top_hits: pl.s7.open_top_hits,
+                open_top_throw_orders: ai.map_or(0, |a| a.counters.open_top_throws),
+                overwatch_holds: ai.map_or(0, |a| a.counters.overwatch_holds),
+                relocations: ai.map_or(0, |a| a.counters.relocations),
+                open_top_backoffs: ai.map_or(0, |a| a.counters.open_top_backoffs),
+                card_cost: roster
+                    .iter()
+                    .filter_map(|&t| s.squad_types.get(t as usize))
+                    .map(|t| (short(&t.id), t.cost))
+                    .collect(),
+                vehicle_card: roster
+                    .iter()
+                    .filter_map(|&t| s.squad_types.get(t as usize))
+                    .filter_map(|t| {
+                        let v = s.vehicles.get(t.vehicle? as usize)?;
+                        Some((short(&v.id), short(&t.id)))
+                    })
+                    .collect(),
+                tank_td_vehicles: roster
+                    .iter()
+                    .filter_map(|&t| s.squad_types.get(t as usize))
+                    .filter_map(|t| s.vehicles.get(t.vehicle? as usize))
+                    .filter(|v| {
+                        matches!(
+                            v.role,
+                            frontline_content::VehicleRole::Tank
+                                | frontline_content::VehicleRole::AssaultGun
+                                | frontline_content::VehicleRole::TankDestroyer
+                        )
+                    })
+                    .map(|v| short(&v.id))
+                    .collect(),
+                gun_vehicles: roster
+                    .iter()
+                    .filter_map(|&t| s.squad_types.get(t as usize))
+                    .filter_map(|t| s.vehicles.get(t.vehicle? as usize))
+                    .filter(|v| v.role == frontline_content::VehicleRole::AtGun)
+                    .map(|v| short(&v.id))
+                    .collect(),
+            }
+        },
+        s8a: pl.s8a,
+        s8a_obj: ai.map_or((0, 0, 0, 0), |a| {
+            let c = &a.counters;
+            (c.obj_rides, c.obj_ride_ticks, c.obj_walk_ticks, c.obj_lost)
+        }),
+        s8b_ai: ai.map_or([0; 8], |a| {
+            let c = &a.counters;
+            [
+                c.recon_stops,
+                c.recon_backoffs,
+                c.recon_fails,
+                c.truck_fails,
+                c.truck_flees,
+                c.truck_serves,
+                c.stranded_served,
+                c.truck_drops_ordered,
+            ]
+        }),
+        s9: pl.s9,
+        s10: S10Player {
+            fort: g.fort().accounts.get(p).cloned().unwrap_or_default(),
+            ai: ai.map_or([0; 14], |a| S10Player::ai_counters(&a.counters)),
+            works_done: g
+                .fort()
+                .accounts
+                .get(p)
+                .map(|a| {
+                    a.works_done
+                        .iter()
+                        .enumerate()
+                        .filter(|(_, n)| **n > 0)
+                        .map(|(k, &n)| {
+                            let id = &s.forts[k].id;
+                            let short = short_id(id);
+                            (short.to_string(), n)
+                        })
+                        .collect()
+                })
+                .unwrap_or_default(),
+            works_non_wire: g.fort().accounts.get(p).map_or(0, |a| {
+                a.works_done
+                    .iter()
+                    .enumerate()
+                    .filter(|(k, _)| s.forts[*k].wire.is_none())
+                    .map(|(_, &n)| n)
+                    .sum()
+            }),
+            hq_roofs: g.fort().accounts.get(p).map_or(0, |a| {
+                a.works_done
+                    .iter()
+                    .enumerate()
+                    .filter(|(k, _)| {
+                        s.forts[*k].shape == frontline_content::setup::FortShape::OverHq
+                    })
+                    .map(|(_, &n)| n)
+                    .sum()
+            }),
+            enemy_wire_built: g
+                .fort()
+                .accounts
+                .iter()
+                .enumerate()
+                .filter(|(q, _)| *q != p)
+                .map(|(_, a)| a.wire_built)
+                .sum(),
+            hq_built: g
+                .supply6()
+                .accounts
+                .get(p)
+                .is_some_and(|a| a.hq_built_at > 0),
+            s10b_ordered: s10b_ordered.per_player.get(p).copied().unwrap_or(0),
+            s10b_ai: ai.map_or([0; 14], |a| S10Player::s10b_ai_counters(&a.counters)),
+            bunker_why: ai.map_or([0; 16], |a| a.counters.bunker_why),
+            s10b_chances: s10b_ai_seen.chances.get(p).copied().unwrap_or(0),
+            s10b_materials_g: s10b_ai_seen.materials_g.get(p).copied().unwrap_or(0),
+            s10b_materials_micro: s10b_ai_seen.materials_g.get(p).copied().unwrap_or(0)
+                * s.rules
+                    .fortify
+                    .as_ref()
+                    .map_or(0, |f| f.construction_mp_per_t as u64),
+            income_mp: s.rules.start_manpower as u64
+                + s.rules.income_per_min as u64 * (world.tick() / (60 * s.tick_hz.max(1) as u64)),
+            new_cards_bought: fielded
+                .values()
+                .filter(|(o, t)| {
+                    owned(o) && {
+                        let id = &s.squad_types[*t as usize].id;
+                        let short = short_id(id);
+                        S10A_CARDS.contains(&short)
+                    }
+                })
+                .count() as u32,
+        },
+        death_places: death_places.per.get(p).copied().unwrap_or([0; 6]),
+        s10c: {
+            let mut c = s10c_seen.per.get(p).cloned().unwrap_or_default();
+            if let Some(a) = ai {
+                c.ai = S10cPlayer::ai_counters(&a.counters);
+                c.front_why = a.counters.front_why;
+                c.mine_want_why = a.counters.mine_want_why;
+            }
+            c
+        },
+        squads_at_min: squads_at.get(p).copied().unwrap_or([None; 5]),
+        s9_ai: ai.map_or([0; 7], |a| {
+            let c = &a.counters;
+            [
+                c.gun_unhitches,
+                c.guns_in_cover,
+                c.gun_ai_fails,
+                c.gun_pits,
+                c.gun_relays,
+                c.gun_recrew_orders,
+                c.gun_resites,
+            ]
+        }),
+        s8b_ride: ai.map_or([0; 6], |a| {
+            let c = &a.counters;
+            [
+                c.obj_board_ticks,
+                c.obj_foot_ticks,
+                c.unload_exposed as u64,
+                c.unload_arrived as u64,
+                c.unload_stuck as u64,
+                c.unload_fire as u64,
+            ]
+        }),
+        s8a_ai: ai.map_or([0; 5], |a| {
+            let c = &a.counters;
+            [
+                c.transport_loads,
+                c.transport_rides,
+                c.transport_unloads,
+                c.transport_unloads_fire,
+                c.transport_fails,
+            ]
+        }),
+        s8a_cards: {
+            let roster = s
+                .factions
+                .get(s.players[p].faction as usize)
+                .map_or(&[][..], |f| &f.roster[..]);
+            roster
+                .iter()
+                .filter_map(|&t| s.squad_types.get(t as usize))
+                .filter(|t| {
+                    t.vehicle
+                        .and_then(|v| s.vehicles.get(v as usize))
+                        .is_some_and(|v| v.transport.is_some())
+                })
+                .map(|t| short_id(&t.id).to_owned())
+                .collect()
+        },
+    }
+}
+
+/// A content id without its mod prefix (`ww2:rifle` is `rifle`).
+fn short_id(id: &str) -> &str {
+    id.split_once(':').map_or(id, |x| x.1)
 }
 
 /// One stderr line per live vehicle (`--trace-vehicles`).
