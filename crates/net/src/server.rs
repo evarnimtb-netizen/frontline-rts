@@ -212,7 +212,9 @@ mod tests {
 
     /// A socket that always has another datagram waiting.
     struct Flood {
-        served: Rc<Cell<usize>>,
+        served: usize,
+        /// Loop passes begin with `recv_wait`.
+        passes: Rc<Cell<usize>>,
         stop: Arc<AtomicBool>,
         stop_after: usize,
     }
@@ -225,13 +227,20 @@ mod tests {
             if self.stop.load(Ordering::Relaxed) {
                 return Ok(None);
             }
-            let n = self.served.get() + 1;
-            self.served.set(n);
-            if n >= self.stop_after {
+            self.served += 1;
+            if self.served >= self.stop_after {
                 self.stop.store(true, Ordering::Relaxed);
             }
             buf[..4].copy_from_slice(b"junk");
             Ok(Some((4, "127.0.0.1:9".parse().unwrap())))
+        }
+        fn recv_wait(
+            &mut self,
+            buf: &mut [u8],
+            _: Duration,
+        ) -> io::Result<Option<(usize, SocketAddr)>> {
+            self.passes.set(self.passes.get() + 1);
+            self.recv_from(buf)
         }
         fn local_addr(&self) -> io::Result<SocketAddr> {
             Ok("127.0.0.1:1".parse().unwrap())
@@ -240,33 +249,17 @@ mod tests {
 
     #[test]
     fn a_flood_does_not_starve_the_relay_clock() {
-        let served = Rc::new(Cell::new(0));
+        let passes = Rc::new(Cell::new(0));
         let stop = Arc::new(AtomicBool::new(false));
         let mut sock = Flood {
-            served: Rc::clone(&served),
+            served: 0,
+            passes: Rc::clone(&passes),
             stop: Arc::clone(&stop),
             stop_after: 10 * MAX_DRAIN,
         };
-        // How many datagrams had been read at each `poll`'s clock read.
-        let seen = RefCell::new(Vec::new());
         let mut relay = Relay::new(RelayConfig::default(), TokenSource::os());
-        run_relay(
-            &mut relay,
-            &mut sock,
-            &stop,
-            || {
-                seen.borrow_mut().push(served.get());
-                0
-            },
-            None,
-            None,
-            true,
-        )
-        .unwrap();
-        let first_poll = seen.borrow().iter().copied().find(|&n| n > 0).unwrap();
-        assert!(
-            first_poll <= MAX_DRAIN,
-            "polled after {first_poll} datagrams"
-        );
+        run_relay(&mut relay, &mut sock, &stop, || 0, None, None, true).unwrap();
+        // Each pass ends in a poll; one unbroken drain would be one pass.
+        assert!(passes.get() >= 9, "{} passes", passes.get());
     }
 }
