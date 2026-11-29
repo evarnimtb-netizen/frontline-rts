@@ -1733,11 +1733,7 @@ impl super::Planner<'_> {
     fn bunker_point(&self) -> Option<usize> {
         let g = self.g;
         let s = &g.setup;
-        let bases: Vec<FxVec2> = (0..s.players.len() as u8)
-            .map(PlayerId)
-            .filter(|&o| o != self.me)
-            .map(|o| g.base_of(o))
-            .collect();
+        let bases: Vec<FxVec2> = super::foe_bases(g, self.me).collect();
         (0..s.map.points.len())
             .filter(|&j| {
                 g.points.get(j).is_some_and(|c| c.owner == Some(self.me))

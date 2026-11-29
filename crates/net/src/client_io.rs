@@ -19,7 +19,7 @@ use frontline_sim::CommandKind;
 
 use crate::client::{ClientConfig, ClientPhase, ClientStatus, NetClient, NetEvent};
 use crate::protocol::{ByeReason, LobbySet};
-use crate::transport::{RECV_BUF, Transport, UdpTransport};
+use crate::transport::{MAX_DRAIN, RECV_BUF, Transport, UdpTransport};
 
 /// Messages to the net thread.
 #[derive(Clone, Debug)]
@@ -133,7 +133,10 @@ impl NetHandle {
                             sock.recv_wait(&mut buf, Duration::from_millis(1))?
                         {
                             client.on_datagram(from, &buf[..n], clock());
-                            while let Some((n, from)) = sock.recv_from(&mut buf)? {
+                            for _ in 1..MAX_DRAIN {
+                                let Some((n, from)) = sock.recv_from(&mut buf)? else {
+                                    break;
+                                };
                                 client.on_datagram(from, &buf[..n], clock());
                             }
                         }

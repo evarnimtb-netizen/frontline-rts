@@ -411,7 +411,10 @@ impl super::Planner<'_> {
             if self.ai.flame.jobs.len() >= MAX_FLAME_JOBS {
                 break;
             }
-            if pt.rel == Rel::Own || self.flame_jobs_at(i) > 0 {
+            // S17: an ally's point is held too (the job's end check would
+            // end it at once).
+            if super::team_holds(&g.teams, self.me, g.points[i].owner) || self.flame_jobs_at(i) > 0
+            {
                 continue;
             }
             let Some((target, aim, face)) = self.flame_target(i, known) else {
@@ -669,7 +672,7 @@ impl super::Planner<'_> {
         // (S14 Fix 13, not changed: the job's own Attack task counts here,
         // so "no longer attacked" ends a job only with the point taken; a
         // lone flame squad's job is bounded by `job_max_s`. TODO S14-12.)
-        if g.points[job.point as usize].owner == Some(self.me)
+        if super::team_holds(&g.teams, self.me, g.points[job.point as usize].owner)
             || (check && !self.point_attacked(job.point))
         {
             return Some(END_DONE);
@@ -952,7 +955,7 @@ impl super::Planner<'_> {
             })
         };
         let wanted = (0..s.map.points.len()).any(|p| {
-            g.points[p].owner != Some(me)
+            !super::team_holds(&g.teams, me, g.points[p].owner)
                 && attacking(p, false)
                 && !attacking(p, true)
                 && self.flame_target(p, &known).is_some()

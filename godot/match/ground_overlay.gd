@@ -57,7 +57,7 @@ func _ready() -> void:
 	mat.render_priority = 1
 	material_override = mat
 	# Never culled: the overlay spans the whole map.
-	custom_aabb = AABB(Vector3(-4096, -512, -4096), Vector3(8192, 1024, 8192))
+	custom_aabb = RenderBounds.HUGE
 
 
 ## Short-lived marker at an order target. kind: move, attack_move, barrage,

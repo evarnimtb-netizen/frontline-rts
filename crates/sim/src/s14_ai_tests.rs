@@ -590,3 +590,43 @@ fn flame_ai_state_saves_and_is_checked() {
         assert!(World::load(&x.save(), 1).is_err(), "bad edit {k} loads");
     }
 }
+
+/// S17: no flame job starts at a point an ally holds. A third player (2,
+/// USA, not an AI) on player 1's team holds the point; the German men in
+/// the trench threaten it, so A4 (`help_ally`) sends the Assault Section
+/// there to defend, and a flame target is in reach. The owner is held
+/// each tick so the Germans cannot take the point. Control: the same
+/// scene with the point held by player 0 (the enemy) starts a job.
+#[test]
+fn no_flame_job_at_an_allys_point() {
+    let run = |owner: u8| -> u32 {
+        let mut w = flame_ai_world(1, |s| {
+            let mut b = s.map.bases[0].clone();
+            b.center = frontline_content::setup::FixedVec2::from_m([96, 928]);
+            s.map.bases.push(b);
+            let mut p = s.players[1].clone();
+            p.is_ai = false;
+            p.base = 2;
+            s.players[0].team = 0;
+            s.players[1].team = 1;
+            p.team = 1;
+            s.players.push(p);
+        });
+        let hold = |w: &mut World| {
+            w.state.game.as_mut().unwrap().points[0].owner = Some(PlayerId(owner));
+        };
+        hold(&mut w);
+        defenders(&mut w, true);
+        attacker(&mut w);
+        for _ in 0..150 * 30 {
+            w.step(&[]);
+            hold(&mut w);
+            if job(&w).is_some() {
+                break;
+            }
+        }
+        ai_ro(&w).counters.flame_jobs
+    };
+    assert_eq!(run(2), 0, "a job at the ally's point");
+    assert!(run(0) > 0, "control: the enemy's point gets a job");
+}

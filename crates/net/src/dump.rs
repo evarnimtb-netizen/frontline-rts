@@ -24,6 +24,10 @@ use serde::Serialize;
 pub const CHECKPOINT_TICKS: u64 = 300;
 /// Unconfirmed checkpoints kept while waiting for the relay.
 const MAX_UNCONFIRMED: usize = 4;
+/// Most bundles kept when the relay never confirms (one human with AI
+/// allies has nobody to compare hashes with), so a long solo match does not
+/// grow the recorder without bound.
+const MAX_BUNDLES: usize = (MAX_UNCONFIRMED + 2) * CHECKPOINT_TICKS as usize;
 
 #[derive(Default)]
 pub struct DesyncRecorder {
@@ -83,6 +87,23 @@ impl DesyncRecorder {
             self.unconfirmed.push_back((t, world.save()));
         }
         self.bundles.push_back((t, cmds.to_vec()));
+        self.trim_bundles();
+    }
+
+    /// Enforces [`MAX_BUNDLES`]. A confirmed checkpoint older than the
+    /// oldest kept bundle could not be replayed, so a newer one takes over.
+    fn trim_bundles(&mut self) {
+        while self.bundles.len() > MAX_BUNDLES {
+            self.bundles.pop_front();
+        }
+        let Some(front) = self.bundles.front().map(|b| b.0) else {
+            return;
+        };
+        while self.confirmed.as_ref().is_some_and(|c| c.0 < front)
+            && self.unconfirmed.front().is_some_and(|c| c.0 >= front)
+        {
+            self.confirmed = self.unconfirmed.pop_front();
+        }
     }
 
     /// The relay confirmed every hash up to `tick`: promote the newest
@@ -145,5 +166,29 @@ impl DesyncRecorder {
             writeln!(f, "{line}")?;
         }
         f.flush()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn bundles_stay_bounded_without_confirmation() {
+        let mut r = DesyncRecorder::new();
+        r.confirmed = Some((0, vec![]));
+        for t in 0..(MAX_BUNDLES as u64 + 2 * CHECKPOINT_TICKS) {
+            if t > 0 && t % CHECKPOINT_TICKS == 0 {
+                if r.unconfirmed.len() == MAX_UNCONFIRMED {
+                    r.unconfirmed.pop_front();
+                }
+                r.unconfirmed.push_back((t, vec![]));
+            }
+            r.bundles.push_back((t, vec![]));
+            r.trim_bundles();
+        }
+        assert!(r.bundles.len() <= MAX_BUNDLES);
+        let front = r.bundles.front().unwrap().0;
+        assert!(r.checkpoint_tick().unwrap() >= front, "replayable");
     }
 }

@@ -179,10 +179,11 @@ func _reload_data() -> void:
 func _process(_delta: float) -> void:
 	if not started:
 		return
-	for hk in _capture_hooks.duplicate():
-		if Session.capture_left_s() <= float(hk[0]):
-			_capture_hooks.erase(hk)
-			hk[1].call()
+	if not _capture_hooks.is_empty():
+		for hk in _capture_hooks.duplicate():
+			if Session.capture_left_s() <= float(hk[0]):
+				_capture_hooks.erase(hk)
+				hk[1].call()
 	var s: Dictionary = source.get_state()
 	if s.is_empty():
 		return

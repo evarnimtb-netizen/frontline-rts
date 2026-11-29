@@ -460,7 +460,7 @@ func _make_streaks() -> MultiMeshInstance3D:
 	inst.name = "ShellTracers"
 	inst.multimesh = mm
 	inst.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	inst.custom_aabb = AABB(Vector3(-2048, -256, -2048), Vector3(4096, 1024, 4096))
+	inst.custom_aabb = RenderBounds.WIDE
 	add_child(inst)
 	_streak_buf.resize(MAX_STREAKS * STREAK_STRIDE)
 	return inst

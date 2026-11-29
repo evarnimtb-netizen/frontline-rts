@@ -9,7 +9,7 @@ use super::AiKind;
 
 use super::{
     AiHunt, AiState, Known, KnownVehicle, Mine, MyTank, NO_POINT, Planner, PointEval, TaskKind,
-    sq_m,
+    sq_m, within_m,
 };
 use crate::command::CommandKind;
 use crate::ecs::EntityKind;
@@ -399,7 +399,7 @@ impl Planner<'_> {
         let apart = |p: FxVec2| gap.is_none_or(|(a, r)| (p - a).length_sq_raw() >= r);
         let sq = &g.squads[&base.id];
         let mid = (line[0] + line[1]).div_int(2);
-        let within = (mid - base.lead).length_sq_raw() <= sq_m(Fx::from_int(support as i32));
+        let within = within_m(mid, base.lead, support as i32);
         if within && apart(base.lead) && self.fire_line(base.lead, height, line) {
             let on = matches!(&sq.order, Order::Suppress { line: l } if same_line(l, line, 4));
             if !on {
@@ -418,7 +418,7 @@ impl Planner<'_> {
             return base.lead;
         }
         let spot = self.support_spot(base.lead, line, support, height, gap);
-        let near = |a: FxVec2, r: i32| (a - spot).length_sq_raw() <= sq_m(Fx::from_int(r));
+        let near = |a: FxVec2, r: i32| within_m(a, spot, r);
         let on_track = match &sq.order {
             Order::Idle => near(base.lead, 15),
             Order::Move { target } => near(*target, 10),
@@ -462,6 +462,11 @@ impl Planner<'_> {
     fn enemy_mg_weight(&self) -> u64 {
         let g = self.g;
         let mine = g.setup.players[self.me.0 as usize].faction;
+        let foe_factions: Vec<_> = g
+            .teams
+            .foes(self.me.0)
+            .map(|q| g.setup.players[q as usize].faction)
+            .collect();
         g.setup
             .squad_types
             .iter()
@@ -469,7 +474,7 @@ impl Planner<'_> {
             .filter(|&(k, t)| {
                 super::ai_kind(&g.setup, k as u16) == AiKind::Mg
                     && t.faction != mine
-                    && g.setup.players.iter().any(|p| p.faction == t.faction)
+                    && foe_factions.contains(&t.faction)
             })
             .map(|(_, t)| self.weapon_weight(t.weapon))
             .max()
@@ -574,7 +579,7 @@ impl Planner<'_> {
                 }
             }
             let sq = &self.g.squads[&m.id];
-            let near = |a: FxVec2, r: i32| (a - spot).length_sq_raw() <= sq_m(Fx::from_int(r));
+            let near = |a: FxVec2, r: i32| within_m(a, spot, r);
             let cmd = if hold {
                 (sq.order != Order::Idle).then_some(CommandKind::Stop { squad: m.id })
             } else {

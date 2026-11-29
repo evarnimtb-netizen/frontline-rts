@@ -35,7 +35,10 @@
 
 use frontline_content::{ItemKind, VehicleRole};
 
-use super::{AiOverwatch, Known, KnownVehicle, MyTank, PointEval, Rel, TaskKind, ThrowPick, sq_m};
+use super::{
+    AiOverwatch, ENEMY_EYE_MM, Known, KnownVehicle, MyTank, PointEval, Rel, TaskKind, ThrowPick,
+    sq_m, within_m,
+};
 use crate::command::CommandKind;
 use crate::ecs::SimId;
 use crate::fx::{Fx, FxVec2};
@@ -63,8 +66,6 @@ const CLEAR_STEP_M: i32 = 20;
 const CLEAR_STEPS: i32 = 16;
 /// The threat on the enemy side of a point with no known vehicle (m).
 const ENEMY_SIDE_M: i32 = 150;
-/// Sight-line heights above the ground at the threat (mm).
-const THREAT_EYE_MM: i32 = 1500;
 
 impl super::Planner<'_> {
     /// S7: overwatch, back-off and facing for an assault gun or tank
@@ -110,7 +111,7 @@ impl super::Planner<'_> {
                 let away = (t.pos - k.pos).normalize_or_zero();
                 let target = self.terrain.clamp(t.pos + away * Fx::from_int(BACKOFF_M));
                 let going = matches!(&sq.order, Order::Move { target: tg }
-                    if (*tg - target).length_sq_raw() <= sq_m(Fx::from_int(15)));
+                    if within_m(*tg, target, 15));
                 if !going {
                     self.ai.emit(
                         self.due,
@@ -128,7 +129,7 @@ impl super::Planner<'_> {
         // The anchor and the threat.
         let hunt = kv
             .iter()
-            .filter(|k| (k.pos - t.pos).length_sq_raw() <= sq_m(Fx::from_int(r.td_hunt_m as i32)))
+            .filter(|k| within_m(k.pos, t.pos, r.td_hunt_m as i32))
             .min_by_key(|k| ((k.pos - t.pos).length_sq_raw(), k.id));
         let (anchor, axis, pi) = match hunt {
             // S8b: `view_back_m` short of the point the infantry goes for.
@@ -232,10 +233,10 @@ impl super::Planner<'_> {
                 self.ai.counters.recon_fails += 1;
             }
         }
-        let at_spot = (t.pos - entry.spot).length_sq_raw() <= sq_m(Fx::from_int(AT_SPOT_M));
+        let at_spot = within_m(t.pos, entry.spot, AT_SPOT_M);
         if !at_spot && !t.immobile {
             let on_track = matches!(&sq.order, Order::Move { target } | Order::AttackMove { target }
-                if (*target - entry.spot).length_sq_raw() <= sq_m(Fx::from_int(ON_TRACK_M)));
+                if within_m(*target, entry.spot, ON_TRACK_M));
             if !on_track {
                 self.ai.emit(
                     self.due,
@@ -262,9 +263,7 @@ impl super::Planner<'_> {
                 let slack = Fx::from_int(r.face_slack_deg as i32)
                     .mul(Fx::PI)
                     .div_int(180);
-                let same = vs
-                    .face
-                    .is_some_and(|f| (f - entry.axis).length_sq_raw() <= sq_m(Fx::from_int(20)));
+                let same = vs.face.is_some_and(|f| within_m(f, entry.axis, 20));
                 if off > slack && !same {
                     self.ai.emit(
                         self.due,
@@ -440,7 +439,7 @@ impl super::Planner<'_> {
             ),
             None => (Fx::from_int(2), Fx::ONE),
         };
-        let threat = axis.extend(self.terrain.height_at(axis) + Fx::from_milli(THREAT_EYE_MM));
+        let threat = axis.extend(self.terrain.height_at(axis) + Fx::from_milli(ENEMY_EYE_MM));
         let standoff = sq_m(Fx::from_int(r.td_infantry_standoff_m as i32));
         let relocate = sq_m(Fx::from_int(r.relocate_m as i32));
         let n = r.overwatch_candidates.max(1) as i32;

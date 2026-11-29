@@ -49,6 +49,7 @@ use frontline_content::vehicle::PLATE_GROUPS;
 use frontline_content::{ITEM_KINDS, ItemKind, PlateGroup};
 use serde::{Deserialize, Serialize};
 
+use crate::combat::SatU16;
 use crate::combat::tri;
 use crate::ecs::{Entities, EntityKind, PlayerId, SimId};
 use crate::fx::{Fx, FxVec2, FxVec3};
@@ -296,9 +297,9 @@ impl MatchState {
             let (s, c) = t.yaw.sin_cos();
             facing = FxVec2::new(c, s);
         }
-        let windup = self.item_of(ctx.ents, m, kind).map_or(1, |(_, it)| {
-            it.windup_ticks.clamp(1, u16::MAX as u32) as u16
-        });
+        let windup = self
+            .item_of(ctx.ents, m, kind)
+            .map_or(1, |(_, it)| it.windup_ticks.sat_u16_min1());
         self.detach(ctx, m, UnitOrder::Idle, facing);
         let nav = &mut ctx.ents.unit[i].nav;
         nav.phase = NavPhase::Holding;
@@ -451,7 +452,7 @@ impl MatchState {
                 step: 0,
                 pos: from,
                 landed: false,
-                fuse: fuse.min(u16::MAX as u32) as u16,
+                fuse: fuse.sat_u16(),
                 inside: None,
             });
             self.next_thrown += 1;

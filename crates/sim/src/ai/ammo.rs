@@ -46,7 +46,7 @@ use frontline_content::ItemKind;
 
 use super::assault::seg_dist_sq;
 use super::{AiAmbush, AiKind, Known, KnownVehicle, Mine, NO_POINT, Planner, PointEval, TaskKind};
-use super::{ring_slot, sq_m};
+use super::{ring_slot, sq_m, within_m};
 use crate::command::CommandKind;
 use crate::ecs::SimId;
 use crate::fx::{Fx, FxVec2, FxVec3};
@@ -393,7 +393,7 @@ impl Planner<'_> {
     /// crouched on the way, prone there.
     fn hold_ambush(&mut self, m: &Mine, spot: FxVec2) {
         let sq = &self.g.squads[&m.id];
-        let near = |a: FxVec2, r: i32| (a - spot).length_sq_raw() <= sq_m(Fx::from_int(r));
+        let near = |a: FxVec2, r: i32| within_m(a, spot, r);
         let there = near(m.lead, 8);
         let on_track = match &sq.order {
             Order::Move { target } => near(*target, 5),

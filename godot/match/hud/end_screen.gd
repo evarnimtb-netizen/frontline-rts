@@ -89,6 +89,8 @@ func show_result(s: Dictionary) -> void:
 		why = "%s lost the connection and timed out." % (who if who != "" and won else ("The enemy" if won else "You"))
 	_reason.text = "%s   Match time %s" % [why, UiPalette.mmss(s.get("time_s", 0.0))]
 	for c in _grid.get_children():
+		# Out of the grid now: a queued child would stay until the frame ends.
+		_grid.remove_child(c)
 		c.queue_free()
 	var me := view.player(view.local_player)
 	var them := view.player(view.foe_slot())

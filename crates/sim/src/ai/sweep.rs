@@ -53,7 +53,7 @@ use frontline_content::setup::{Capability, MatchSetup};
 
 use super::{
     AiSweep, DriveArgs, HabitEnd, JobKind, MAX_SWEEPS, Mine, PointEval, Rel, SweepPhase, TaskKind,
-    sq_m,
+    sq_m, within_m,
 };
 use crate::command::CommandKind;
 use crate::ecs::SimId;
@@ -648,7 +648,7 @@ impl super::Planner<'_> {
         let q = &g.squads[&id];
         match job.phase {
             SweepPhase::Go => {
-                if (m.lead - job.a).length_sq_raw() <= sq_m(Fx::from_int(ARRIVE_M)) {
+                if within_m(m.lead, job.a, ARRIVE_M) {
                     self.ai.emit(
                         self.due,
                         CommandKind::ClearMines {

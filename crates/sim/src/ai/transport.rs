@@ -32,7 +32,7 @@
 
 use serde::{Deserialize, Serialize};
 
-use super::{AiKind, Known, Mine, MyTank, PointEval, sq_m};
+use super::{AiKind, ENEMY_EYE_MM, Known, Mine, MyTank, PointEval, sq_m, within_m};
 use crate::command::CommandKind;
 use crate::ecs::SimId;
 use crate::fx::{Fx, FxVec2, FxVec3};
@@ -42,7 +42,6 @@ use crate::game::{Order, SquadId};
 const MEET_REPATH_M: i32 = 25;
 /// Eye heights for the sight lines (mm): an enemy's and the riders' (the
 /// rim).
-const ENEMY_EYE_MM: i32 = 1500;
 const RIDER_EYE_MM: i32 = 1800;
 /// Most transport jobs one AI keeps.
 pub const MAX_TRANSPORTS: usize = 32;
@@ -361,7 +360,7 @@ impl super::Planner<'_> {
             }
             let on_track = matches!(g.squads.get(&m.id).map(|q| &q.order),
                 Some(Order::AttackMove { target } | Order::Move { target })
-                    if (*target - l.target).length_sq_raw() <= sq_m(Fx::from_int(10)));
+                    if within_m(*target, l.target, 10));
             if !on_track {
                 self.ai.emit(
                     self.due,
@@ -542,8 +541,7 @@ impl super::Planner<'_> {
                     job.moving_at = tick;
                 }
                 let fire = g.under_fire(self.ents, t.id, tick);
-                let near =
-                    (t.pos - job.goal).length_sq_raw() <= sq_m(Fx::from_int(a.arrive_m as i32));
+                let near = within_m(t.pos, job.goal, a.arrive_m as i32);
                 let arrived = near && (idle || a.unload_rolling != 0);
                 let stuck = tick >= job.moving_at.max(job.since) + a.stuck_s as u64 * hz;
                 let failed = idle && !near;
@@ -679,8 +677,7 @@ impl super::Planner<'_> {
                 let b = &s.map.bases[s.players[self.me.0 as usize].base as usize];
                 let in_base =
                     (t.pos - FxVec2::from(b.center)).length_sq_raw() <= sq_m(Fx::from(b.radius));
-                let near =
-                    (t.pos - job.goal).length_sq_raw() <= sq_m(Fx::from_int(a.arrive_m as i32));
+                let near = within_m(t.pos, job.goal, a.arrive_m as i32);
                 // A squad on its way met on the road is loaded there.
                 let pick_m = a.pick_m.min(30_000) as i32;
                 if in_base || (idle && near) || self.squad_waits(t.id, t.pos, pick_m) {

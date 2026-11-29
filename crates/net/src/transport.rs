@@ -45,6 +45,10 @@ pub trait Transport {
 /// [`MAX_DATAGRAM`]: crate::protocol::MAX_DATAGRAM
 pub const RECV_BUF: usize = 2048;
 
+/// Most datagrams a receive loop handles before it runs its timers: a flood
+/// that never lets the socket run dry must not starve the turn clock.
+pub const MAX_DRAIN: usize = 512;
+
 // ------------------------------------------------------------------ UDP --
 
 /// A UDP socket from `socket2`. Bound to `[::]` it is dual-stack

@@ -74,6 +74,7 @@ use frontline_content::vehicle::{Frame, PartBoxSetup, VehicleSetup};
 use frontline_content::{AmmoMechanism, ComponentKind, SeatRole, SupplyKind};
 
 use crate::armour::{self, PenResult};
+use crate::combat::SatU16;
 use crate::combat::{BallisticEvent, Blow, DamageCtx, tri};
 use crate::ecs::{Entities, EntityKind, PlayerId, SimId};
 use crate::fx::{Fx, FxVec2, FxVec3};
@@ -908,7 +909,7 @@ impl MatchState {
                     if s.hp == 0 {
                         continue;
                     }
-                    s.hp = s.hp.saturating_sub(d.dmg.min(u16::MAX as u32) as u16);
+                    s.hp = s.hp.saturating_sub(d.dmg.sat_u16());
                     if s.hp == 0 {
                         *s = Seat::default();
                         dead += 1;
@@ -922,7 +923,7 @@ impl MatchState {
                     if *hp == 0 {
                         continue;
                     }
-                    *hp = hp.saturating_sub(d.dmg.min(u16::MAX as u32) as u16);
+                    *hp = hp.saturating_sub(d.dmg.sat_u16());
                     let gone = *hp == 0;
                     if kind == ComponentKind::Engine
                         && d.dmg >= r.fire_min_damage
@@ -1548,12 +1549,10 @@ impl MatchState {
             }
             if vs.burn > 0 {
                 vs.burn = vs.burn.saturating_add(1);
-                let n = vs.burn as u64;
-                let lost = (n * r.fire_burn_hp_s as u64 / hz as u64)
-                    - ((n - 1) * r.fire_burn_hp_s as u64 / hz as u64);
+                let lost = burn_engine_loss(vs.burn, r.fire_burn_hp_s, hz);
                 let e = &mut vs.components[ComponentKind::Engine.index()];
                 if *e > 0 && lost > 0 {
-                    *e = e.saturating_sub(lost.min(u16::MAX as u64) as u16);
+                    *e = e.saturating_sub(lost);
                     if *e == 0 {
                         fire_events.push(
                             ArmourEv::new(ArmourEventKind::Disabled, id, owner.0, NONE_U8)
@@ -1610,7 +1609,7 @@ impl MatchState {
                     && n.is_multiple_of(r.base_crew_ticks.max(1) as u64)
                     && let Some(s) = vs.seats.iter_mut().find(|s| s.hp == 0 && s.swap == 0)
                 {
-                    s.hp = r.crew_hp.min(u16::MAX as u32) as u16;
+                    s.hp = r.crew_hp.sat_u16();
                 }
             } else {
                 vs.base_ticks = 0;
@@ -1674,7 +1673,7 @@ pub fn swap_seats(vs: &mut VehicleState, v: &VehicleSetup, swap_ticks: u32) {
         vs.seats[n] = Seat {
             hp: vs.seats[d].hp,
             untrained: vs.seats[d].untrained,
-            swap: swap_ticks.clamp(1, u16::MAX as u32) as u16,
+            swap: swap_ticks.sat_u16_min1(),
             swap_from: d as u8,
         };
         vs.seats[d] = Seat::default();
@@ -1747,10 +1746,25 @@ fn rearm_one(vs: &mut VehicleState, v: &VehicleSetup, weapons: &[WeaponSetup]) {
     }
 }
 
+/// Engine hit points a fire burns away on its `n`th burning tick: whole
+/// points per second spread over the ticks, never losing a remainder.
+pub(crate) fn burn_engine_loss(n: u16, hp_per_s: u32, hz: u32) -> u16 {
+    let (n, rate, hz) = (n as u64, hp_per_s as u64, hz as u64);
+    (n * rate / hz - (n - 1) * rate / hz).min(u16::MAX as u64) as u16
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
     use crate::vehicle::Basis;
+
+    #[test]
+    fn burn_loss_sums_to_rate_per_second() {
+        // 7 hp/s at 30 Hz: every full second loses exactly 7, never more per tick than 1.
+        let total: u32 = (1..=30).map(|n| burn_engine_loss(n, 7, 30) as u32).sum();
+        assert_eq!(total, 7);
+        assert!((1..=90).all(|n| burn_engine_loss(n, 7, 30) <= 1));
+    }
 
     fn unit_box(x: i32) -> BoxFrame {
         BoxFrame {

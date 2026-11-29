@@ -79,3 +79,5 @@ PY
     echo "targets (skirmish sets only; armour, fortify and timing runs are in tools/verify.sh): $(tail -1 "$OUT/targets.txt")"
     grep ' MISS' "$OUT/targets.txt" | cut -c1-150
 } 2>&1 | tee "$OUT/measure.txt"
+# A failed build exits the block above; tee's own status would hide it.
+exit "${PIPESTATUS[0]}"
