@@ -37,7 +37,7 @@ func _ready() -> void:
 	mat.cull_mode = BaseMaterial3D.CULL_DISABLED
 	mat.render_priority = 2
 	material_override = mat
-	custom_aabb = AABB(Vector3(-4096, -512, -4096), Vector3(8192, 1024, 8192))
+	custom_aabb = RenderBounds.HUGE
 	_reserve(128)
 
 

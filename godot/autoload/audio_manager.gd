@@ -302,4 +302,7 @@ func _exit_tree() -> void:
 
 func _on_node_added(node: Node) -> void:
 	if node is BaseButton and not node.has_meta("no_click_sound"):
-		(node as BaseButton).pressed.connect(play_ui.bind(&"click"))
+		# A button moved in the tree (remove_child + add_child) is added again.
+		var click := play_ui.bind(&"click")
+		if not (node as BaseButton).pressed.is_connected(click):
+			(node as BaseButton).pressed.connect(click)
