@@ -40,6 +40,7 @@ use frontline_content::vehicle::ServicePose;
 use frontline_content::{AmmoMechanism, MatchSetup};
 use serde::{Deserialize, Serialize};
 
+use crate::combat::SatU16;
 use crate::combat::{BallisticEvent, Blow, DamageCtx, add_suppression, capsule, seg_seg};
 use crate::command::CommandKind;
 use crate::damage::ArmourEv;
@@ -161,7 +162,7 @@ impl MatchState {
             let swap_max = r
                 .seat_swap_ticks
                 .max(r.guns.slot_swap_s * self.setup.tick_hz)
-                .min(u16::MAX as u32) as u16;
+                .sat_u16();
             if sv.slots.iter().any(|sl| sl.swap > swap_max) {
                 return Err("a service slot swap is out of range");
             }
@@ -358,8 +359,7 @@ impl MatchState {
             sv.crew = None;
             return;
         }
-        let swap_ticks = (setup.rules.vehicles.guns.slot_swap_s * setup.tick_hz)
-            .clamp(1, u16::MAX as u32) as u16;
+        let swap_ticks = (setup.rules.vehicles.guns.slot_swap_s * setup.tick_hz).sat_u16_min1();
         for (k, sl) in sv.slots.iter_mut().enumerate() {
             sl.swap = sl.swap.saturating_sub(1);
             let lost = sl.man.is_some_and(|m| {
@@ -443,7 +443,7 @@ impl MatchState {
             .crew
             .and_then(|c| squads.get(&c))
             .is_some_and(|q| setup.squad_types[q.type_idx as usize].has(Capability::GunCrew));
-        let hp_max = setup.rules.vehicles.crew_hp.min(u16::MAX as u32) as u16;
+        let hp_max = setup.rules.vehicles.crew_hp.sat_u16();
         let far = Fx::HALF;
         let mut changed = false;
         for (j, st) in v.seats.iter().enumerate() {
@@ -526,7 +526,7 @@ impl MatchState {
                 continue;
             }
             struck += 1;
-            let dmg = core.damage.min(u16::MAX as u32) as u16;
+            let dmg = core.damage.sat_u16();
             let c = &mut ctx.ents.combat[mi];
             // S12 W3: a gun crewman takes the wound rule.
             let fell = crate::wounds::deal(
@@ -703,7 +703,7 @@ impl MatchState {
                 .and_then(|v| v.served.as_mut())
                 .expect("own_guns");
             sv.state = GunState::Emplacing;
-            sv.timer = ticks.clamp(1, u16::MAX as u32) as u16;
+            sv.timer = ticks.sat_u16_min1();
             sv.relay_to = Some(yaw);
             ctx.hash.mark_entity_chunk(gun.chunk());
             any = true;
@@ -725,7 +725,7 @@ impl MatchState {
             match sv.state {
                 GunState::Emplaced => {
                     sv.state = GunState::Packing;
-                    sv.timer = ticks.clamp(1, u16::MAX as u32) as u16;
+                    sv.timer = ticks.sat_u16_min1();
                     sv.relay_ticks = 0;
                     sv.relay_to = None;
                 }
@@ -863,7 +863,7 @@ impl MatchState {
             .and_then(|v| v.served.as_mut())
             .expect("own_guns");
         sv.state = GunState::Hitching;
-        sv.timer = ticks.clamp(1, u16::MAX as u32) as u16;
+        sv.timer = ticks.sat_u16_min1();
         sv.hitched = Some(tow);
         self.vehicles.get_mut(&tow).expect("checked").towing = Some(gun);
         ctx.hash.mark_entity_chunk(gun.chunk());
@@ -895,7 +895,7 @@ impl MatchState {
                 .and_then(|v| v.served.as_mut())
                 .expect("own_guns");
             sv.state = GunState::Unhitching;
-            sv.timer = ticks.clamp(1, u16::MAX as u32) as u16;
+            sv.timer = ticks.sat_u16_min1();
             ctx.hash.mark_entity_chunk(gun.chunk());
             any = true;
         }
@@ -1426,7 +1426,7 @@ impl MatchState {
             && men >= min_men
         {
             sv.relay_to = Some(to);
-            sv.relay_ticks = ticks.clamp(1, u16::MAX as u32) as u16;
+            sv.relay_ticks = ticks.sat_u16_min1();
             ctx.hash.mark_entity_chunk(id.chunk());
         }
     }
@@ -1471,7 +1471,7 @@ impl MatchState {
         let i = id.index();
         let hz = self.setup.tick_hz.max(1);
         let g = &self.setup.rules.vehicles.guns;
-        let need = (g.abandon_s * hz).clamp(1, u16::MAX as u32) as u16;
+        let need = (g.abandon_s * hz).sat_u16_min1();
         let hold = g.hold_m;
         let owner = ctx.ents.owner[i];
         let pos = ctx.ents.transform[i].pos.xy();

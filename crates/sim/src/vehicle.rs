@@ -77,6 +77,7 @@ use frontline_content::{
 use serde::{Deserialize, Serialize};
 
 use crate::armour::deg;
+use crate::combat::SatU16;
 use crate::damage::ArmourEv;
 use crate::ecs::{Entities, EntityKind, PlayerId, SimId, Transform, Velocity};
 use crate::fx::{Fx, FxVec2, FxVec3};
@@ -377,10 +378,10 @@ impl VehicleState {
     /// A fresh, full vehicle of type `type_idx` (crew at full HP, every
     /// component whole, full ammo).
     pub fn new(type_idx: u16, v: &VehicleSetup, rules: &VehicleRulesSetup) -> VehicleState {
-        let crew = rules.crew_hp.min(u16::MAX as u32) as u16;
+        let crew = rules.crew_hp.sat_u16();
         let mut components = [0u16; COMPONENTS];
         for c in &v.components {
-            components[c.kind.index()] = c.hp.min(u16::MAX as u32) as u16;
+            components[c.kind.index()] = c.hp.sat_u16();
         }
         VehicleState {
             type_idx,
@@ -575,7 +576,7 @@ impl VehicleState {
         let swap_max = r
             .seat_swap_ticks
             .max(r.guns.slot_swap_s * s.tick_hz)
-            .min(u16::MAX as u32) as u16;
+            .sat_u16();
         let main_ammo: &[_] = v.main_gun().map_or(&[], |g| &g.ammo);
         let bad = self.seats.len() != v.seats.len()
             || self.seats.iter().any(|st| {

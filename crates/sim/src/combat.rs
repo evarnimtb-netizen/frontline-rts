@@ -975,6 +975,26 @@ pub(crate) fn training_of<'a>(
     &setup.training[t as usize]
 }
 
+/// Saturating narrowing of a tick or hit-point count to the `u16` the sim
+/// state stores.
+pub(crate) trait SatU16 {
+    /// `self` capped at `u16::MAX`.
+    fn sat_u16(self) -> u16;
+    /// `self` clamped into `1..=u16::MAX`.
+    fn sat_u16_min1(self) -> u16;
+}
+
+impl SatU16 for u32 {
+    #[inline]
+    fn sat_u16(self) -> u16 {
+        self.min(u16::MAX as u32) as u16
+    }
+    #[inline]
+    fn sat_u16_min1(self) -> u16 {
+        self.clamp(1, u16::MAX as u32) as u16
+    }
+}
+
 /// `v` scaled by `pct` percent (exact at 100).
 #[inline]
 pub(crate) fn pct_of(v: u32, pct: u32) -> u32 {
@@ -1020,10 +1040,10 @@ fn fire_round(
     c.mag = c.mag.saturating_sub(1);
     if c.mag == 0 {
         match feed {
-            None => c.mag = w.magazine.min(u16::MAX as u32) as u16,
+            None => c.mag = w.magazine.sat_u16(),
             Some(_) if kit.on_sidearm => {}
             Some(k) => {
-                let take = (w.magazine.min(u16::MAX as u32) as u16).min(kit.rounds[k]);
+                let take = w.magazine.sat_u16().min(kit.rounds[k]);
                 kit.rounds[k] -= take;
                 c.mag = take;
             }
@@ -1035,9 +1055,9 @@ fn fire_round(
         } else {
             pct_of(w.reload_ticks, reload_pct).max(interval_ceil(w))
         }
-        .min(u16::MAX as u32) as u16;
+        .sat_u16();
     } else {
-        ws.cooldown = burst_cooldown(w, ws.shots).min(u16::MAX as u32) as u16;
+        ws.cooldown = burst_cooldown(w, ws.shots).sat_u16();
     }
 }
 
@@ -1271,7 +1291,7 @@ impl MatchState {
         let w = &self.setup.weapons[wi as usize];
         let ws = &mut ents.weapon[i];
         ws.shots = ws.shots.wrapping_add(1);
-        ws.cooldown = interval_ceil(w).max(w.reload_ticks).min(u16::MAX as u32) as u16;
+        ws.cooldown = interval_ceil(w).max(w.reload_ticks).sat_u16();
         ents.combat[i].since_shot = 0;
         hash.mark_entity_chunk(gunner.chunk());
         let flight_ticks = flight.mul_int(hz as i32).round_int().max(0) as u64;
@@ -1531,12 +1551,8 @@ impl MatchState {
                             if let Some(pl) = self.players.get_mut(owner.0 as usize) {
                                 pl.s11b.rg_fired += 1;
                             }
-                            p.gap = setup
-                                .rules
-                                .items
-                                .rifle_grenade_gap_ticks
-                                .min(u16::MAX as u32) as u16;
-                            p.stow = it.stow_ticks.min(u16::MAX as u32) as u16;
+                            p.gap = setup.rules.items.rifle_grenade_gap_ticks.sat_u16();
+                            p.stow = it.stow_ticks.sat_u16();
                             if p.stow > 0 {
                                 p.man = Some(m);
                                 let ws = &mut ents.weapon[i];
@@ -1591,7 +1607,7 @@ impl MatchState {
                 p.man = Some(m);
                 p.target = Some(t);
                 p.at = ents.transform[ti].pos.xy();
-                p.aim = it.windup_ticks.clamp(1, u16::MAX as u32) as u16;
+                p.aim = it.windup_ticks.sat_u16_min1();
                 let ws = &mut ents.weapon[i];
                 ws.cooldown = ws.cooldown.max(2);
                 hash.mark_entity_chunk(m.chunk());
@@ -1733,7 +1749,7 @@ impl MatchState {
                             pl.s4.single_shots += 1;
                         }
                     }
-                    p.gap = setup.rules.items.single_shot_gap_ticks.min(u16::MAX as u32) as u16;
+                    p.gap = setup.rules.items.single_shot_gap_ticks.sat_u16();
                     (p.man, p.target) = (None, None);
                 }
             }
@@ -1774,7 +1790,7 @@ impl MatchState {
                 p.man = Some(m);
                 p.target = Some(t);
                 p.aim_turret = part != armour::BoxPart::HULL;
-                p.aim = it.windup_ticks.clamp(1, u16::MAX as u32) as u16;
+                p.aim = it.windup_ticks.sat_u16_min1();
                 let ws = &mut ents.weapon[i];
                 ws.cooldown = ws.cooldown.max(2);
                 hash.mark_entity_chunk(m.chunk());
@@ -1856,7 +1872,7 @@ impl MatchState {
             ents.combat[i].mag = if crate::supply::counted(ty) {
                 d.mag
             } else {
-                w.magazine.min(u16::MAX as u32) as u16
+                w.magazine.sat_u16()
             };
             match &mut sq.launcher {
                 Some(l) if d.weapon == ty.weapon && l.carrier.is_none() => l.carrier = Some(p),
@@ -2063,7 +2079,7 @@ impl MatchState {
             ws.shots = ws.shots.wrapping_add(1);
             // 16 s without the loader (the gunner loads himself).
             let reload = w.reload_ticks * if loader { 1 } else { 2 };
-            ws.cooldown = reload.min(u16::MAX as u32) as u16;
+            ws.cooldown = reload.sat_u16();
             ents.combat[i].since_shot = 0;
         }
         self.squads.get_mut(&id).expect("live").launcher = Some(l);
@@ -4093,7 +4109,7 @@ impl MatchState {
             stance: Stance::Prone,
             height: prone,
             fire_height: prone,
-            corpse: corpse_ticks.clamp(1, u16::MAX as u32) as u16,
+            corpse: corpse_ticks.sat_u16_min1(),
             seen_by: c.seen_by,
             ..Combat::default()
         };
@@ -4180,7 +4196,7 @@ impl MatchState {
                 sq.drops.push(crate::game::WeaponDrop {
                     weapon: carried,
                     at: fell_at,
-                    ticks: w.handover_ticks.min(u16::MAX as u32) as u16,
+                    ticks: w.handover_ticks.sat_u16(),
                     mag: left_in,
                 });
             }
@@ -4651,10 +4667,10 @@ pub(crate) fn status(
 pub(crate) fn spawn_combat(hp: u32, w: &WeaponSetup, body: &BodyTuning) -> Combat {
     let stand = Fx::from_milli(body.stand_mm as i32);
     Combat {
-        hp: hp.clamp(1, u16::MAX as u32) as u16,
+        hp: hp.sat_u16_min1(),
         height: stand,
         fire_height: stand,
-        mag: w.magazine.clamp(1, u16::MAX as u32) as u16,
+        mag: w.magazine.sat_u16_min1(),
         since_shot: u16::MAX,
         ..Combat::default()
     }

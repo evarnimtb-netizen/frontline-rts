@@ -73,7 +73,8 @@ use frontline_content::vehicle::VehicleSetup;
 use frontline_content::{ComponentKind, MatchSetup};
 
 use crate::combat;
-use crate::damage::{ArmourEv, KO_AMMO_FIRE, KO_FIRE};
+use crate::combat::SatU16;
+use crate::damage::{ArmourEv, KO_AMMO_FIRE, KO_FIRE, burn_engine_loss};
 use crate::ecs::{EntityKind, PlayerId, SimId, Velocity};
 use crate::fx::{Fx, FxVec2};
 use crate::game::{Ctx, MatchState, Nav, NavPhase, Order, PathReq, Squad, SquadId, kill_class};
@@ -520,7 +521,7 @@ impl MatchState {
                     100
                 };
                 t += (h.exit_ticks.max(1) * pct / 100).max(1);
-                vs.exit[k as usize] = t.min(u16::MAX as u32) as u16;
+                vs.exit[k as usize] = t.sat_u16();
             }
         }
         if let Some(pl) = self.players.get_mut(owner.0 as usize) {
@@ -554,11 +555,9 @@ impl MatchState {
         }
         if vs.burn > 0 {
             vs.burn = vs.burn.saturating_add(1);
-            let n = vs.burn as u64;
-            let lost = (n * r.fire_burn_hp_s as u64 / hz as u64)
-                - ((n - 1) * r.fire_burn_hp_s as u64 / hz as u64);
+            let lost = burn_engine_loss(vs.burn, r.fire_burn_hp_s, hz);
             let e = &mut vs.components[ComponentKind::Engine.index()];
-            *e = e.saturating_sub(lost.min(u16::MAX as u64) as u16);
+            *e = e.saturating_sub(lost);
             if vs.burn as u32 >= r.fire_burnout_ticks {
                 return Some(KO_FIRE);
             }
@@ -861,8 +860,7 @@ impl MatchState {
             Some((bq, t)) if bq == q => (t as u32 + 1).min(need),
             _ => 1,
         };
-        self.vehicles.get_mut(&id).expect("listed").board =
-            Some((q, t.min(u16::MAX as u32) as u16));
+        self.vehicles.get_mut(&id).expect("listed").board = Some((q, t.sat_u16()));
         if t < need {
             return;
         }
@@ -912,7 +910,7 @@ impl MatchState {
         let last = ctx.ents.owner[i];
         let untrained =
             !self.setup.squad_types[self.squads[&q].type_idx as usize].has(Capability::VehicleCrew);
-        let crew_hp = self.setup.rules.vehicles.crew_hp.min(u16::MAX as u32) as u16;
+        let crew_hp = self.setup.rules.vehicles.crew_hp.sat_u16();
         let type_idx = self.vehicles[&id].type_idx;
         // Seats in seat order, each empty one to the next man.
         {
