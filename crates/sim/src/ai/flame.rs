@@ -411,7 +411,10 @@ impl super::Planner<'_> {
             if self.ai.flame.jobs.len() >= MAX_FLAME_JOBS {
                 break;
             }
-            if pt.rel == Rel::Own || self.flame_jobs_at(i) > 0 {
+            // S17: an ally's point is held too (the job's end check would
+            // end it at once).
+            if super::team_holds(&g.teams, self.me, g.points[i].owner) || self.flame_jobs_at(i) > 0
+            {
                 continue;
             }
             let Some((target, aim, face)) = self.flame_target(i, known) else {
