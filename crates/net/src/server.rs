@@ -19,7 +19,7 @@ use std::time::{Duration, Instant};
 
 use crate::relay::{Relay, RelayConfig, RelayStatus};
 use crate::rng::TokenSource;
-use crate::transport::{RECV_BUF, Transport, UdpTransport};
+use crate::transport::{MAX_DRAIN, RECV_BUF, Transport, UdpTransport};
 
 /// Sleep no closer than this to a turn deadline; spin after.
 const SPIN_MARGIN_US: u64 = if cfg!(windows) { 16_000 } else { 1_000 };
@@ -74,7 +74,10 @@ pub fn run_relay(
         };
         if let Some((n, from)) = first {
             relay.on_datagram(from, &buf[..n], clock());
-            while let Some((n, from)) = sock.recv_from(&mut buf)? {
+            for _ in 1..MAX_DRAIN {
+                let Some((n, from)) = sock.recv_from(&mut buf)? else {
+                    break;
+                };
                 relay.on_datagram(from, &buf[..n], clock());
             }
         }
@@ -197,5 +200,66 @@ impl RelayServer {
 impl Drop for RelayServer {
     fn drop(&mut self) {
         self.stop();
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::cell::Cell;
+    use std::rc::Rc;
+
+    use super::*;
+
+    /// A socket that always has another datagram waiting.
+    struct Flood {
+        served: usize,
+        /// Loop passes begin with `recv_wait`.
+        passes: Rc<Cell<usize>>,
+        stop: Arc<AtomicBool>,
+        stop_after: usize,
+    }
+
+    impl Transport for Flood {
+        fn send_to(&mut self, _: &[u8], _: SocketAddr) -> io::Result<()> {
+            Ok(())
+        }
+        fn recv_from(&mut self, buf: &mut [u8]) -> io::Result<Option<(usize, SocketAddr)>> {
+            if self.stop.load(Ordering::Relaxed) {
+                return Ok(None);
+            }
+            self.served += 1;
+            if self.served >= self.stop_after {
+                self.stop.store(true, Ordering::Relaxed);
+            }
+            buf[..4].copy_from_slice(b"junk");
+            Ok(Some((4, "127.0.0.1:9".parse().unwrap())))
+        }
+        fn recv_wait(
+            &mut self,
+            buf: &mut [u8],
+            _: Duration,
+        ) -> io::Result<Option<(usize, SocketAddr)>> {
+            self.passes.set(self.passes.get() + 1);
+            self.recv_from(buf)
+        }
+        fn local_addr(&self) -> io::Result<SocketAddr> {
+            Ok("127.0.0.1:1".parse().unwrap())
+        }
+    }
+
+    #[test]
+    fn a_flood_does_not_starve_the_relay_clock() {
+        let passes = Rc::new(Cell::new(0));
+        let stop = Arc::new(AtomicBool::new(false));
+        let mut sock = Flood {
+            served: 0,
+            passes: Rc::clone(&passes),
+            stop: Arc::clone(&stop),
+            stop_after: 10 * MAX_DRAIN,
+        };
+        let mut relay = Relay::new(RelayConfig::default(), TokenSource::os());
+        run_relay(&mut relay, &mut sock, &stop, || 0, None, None, true).unwrap();
+        // Each pass ends in a poll; one unbroken drain would be one pass.
+        assert!(passes.get() >= 9, "{} passes", passes.get());
     }
 }
