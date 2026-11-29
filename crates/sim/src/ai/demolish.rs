@@ -53,7 +53,7 @@ use frontline_content::setup::{Capability, MatchSetup};
 use super::obstacles::MAX_DEMOLISH_PIECES;
 use super::{
     AiDemolish, DemolishPhase, DriveArgs, HabitEnd, JobKind, MAX_DEMOLITIONS, Mine, MyTank,
-    TaskKind, sq_m,
+    TaskKind, sq_m, within_m,
 };
 use crate::command::CommandKind;
 use crate::ecs::SimId;
@@ -156,9 +156,7 @@ impl super::Planner<'_> {
                 Some(_) if !nav.partial => Some(false),
                 _ => None,
             },
-            NavPhase::Holding | NavPhase::Arriving => {
-                Some((at - nav.goal).length_sq_raw() <= sq_m(Fx::from_int(THERE_M)))
-            }
+            NavPhase::Holding | NavPhase::Arriving => Some(within_m(at, nav.goal, THERE_M)),
         };
         Some((at, nav.goal, way))
     }
@@ -362,7 +360,7 @@ impl super::Planner<'_> {
         let at = self.ents.transform[lead.index()].pos.xy();
         let goal = q.nav.goal;
         if matches!(q.nav.phase, NavPhase::Holding | NavPhase::Arriving) {
-            return (at - goal).length_sq_raw() <= sq_m(Fx::from_int(THERE_M));
+            return within_m(at, goal, THERE_M);
         }
         let o = &self.g.setup.rules.ai.obstacles;
         let near = sq_m(Fx::from_int(o.demolish_near_m.min(i32::MAX as u32) as i32));
@@ -542,7 +540,7 @@ impl super::Planner<'_> {
                     return Some(DemolishEnd::NoSatchel);
                 }
                 let to = self.stand_point(job, v)?;
-                if (lead - to).length_sq_raw() <= sq_m(Fx::from_int(ARRIVE_M)) {
+                if within_m(lead, to, ARRIVE_M) {
                     let at = g.fort.pieces[&piece].pos;
                     self.ai
                         .emit(self.due, CommandKind::Demolish { squad: id, at });

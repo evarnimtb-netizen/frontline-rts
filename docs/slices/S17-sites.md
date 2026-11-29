@@ -274,6 +274,7 @@ wire and points, `ai/sweep.rs`, `ai/obstacles.rs`, `ai/supply.rs`, `ai/medic.rs`
 | `ai/truck.rs:661` | Own | `x.owner == me && x.built && s.stocks[x.def as usize].kind == StockKind::Hq` |
 | `ai/truck.rs:668` | Own | `q.owner == me` |
 | `ai/truck.rs:698` | Own | `x.owner == me && x.built && s.stocks[x.def as usize].kind == StockKind::Hq` |
+| `ai/truck.rs:770` | Own | `.filter(\|(c, _)\| c.owner == Some(self.me))` |
 | `ai/truck.rs:753` | Own | `for sq in g.squads.values().filter(\|q\| q.owner == self.me) {` |
 | `ai/truck.rs:844` | Own | `(self.ents.owner[i] == self.me` |
 | `ai/truck.rs:882` | Own | `x.owner == self.me && x.built && s.stocks[x.def as usize].kind == StockKind::Hq` |

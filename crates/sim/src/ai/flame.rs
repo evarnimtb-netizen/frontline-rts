@@ -669,7 +669,7 @@ impl super::Planner<'_> {
         // (S14 Fix 13, not changed: the job's own Attack task counts here,
         // so "no longer attacked" ends a job only with the point taken; a
         // lone flame squad's job is bounded by `job_max_s`. TODO S14-12.)
-        if g.points[job.point as usize].owner == Some(self.me)
+        if super::team_holds(&g.teams, self.me, g.points[job.point as usize].owner)
             || (check && !self.point_attacked(job.point))
         {
             return Some(END_DONE);
@@ -952,7 +952,7 @@ impl super::Planner<'_> {
             })
         };
         let wanted = (0..s.map.points.len()).any(|p| {
-            g.points[p].owner != Some(me)
+            !super::team_holds(&g.teams, me, g.points[p].owner)
                 && attacking(p, false)
                 && !attacking(p, true)
                 && self.flame_target(p, &known).is_some()

@@ -32,7 +32,7 @@ use frontline_content::setup::{StockKind, SupplyKind};
 use frontline_content::vehicle::VehicleSetup;
 use serde::{Deserialize, Serialize};
 
-use super::{AiKind, JobKind, Known, KnownVehicle, MyTank, Rel, sq_m};
+use super::{AiKind, ENEMY_EYE_MM, JobKind, Known, KnownVehicle, MyTank, sq_m, within_m};
 use crate::command::CommandKind;
 use crate::ecs::{EntityKind, SimId};
 use crate::fx::{Fx, FxVec2, FxVec3};
@@ -56,7 +56,6 @@ const JOB_MAX_S: u64 = 180;
 /// Goals one job remembers giving up on.
 pub const GAVE_UP_GOALS: usize = 4;
 /// Eye heights of the sight lines (mm): an enemy's and a truck's.
-const ENEMY_EYE_MM: i32 = 1500;
 const TRUCK_MM: i32 = 2000;
 
 /// A truck job's phase.
@@ -101,7 +100,7 @@ impl AiTruck {
         self.gave_up
             .iter()
             .flatten()
-            .any(|&p| (p - at).length_sq_raw() <= sq_m(Fx::from_int(SETTLE_M)))
+            .any(|&p| within_m(p, at, SETTLE_M))
     }
 }
 
@@ -646,7 +645,7 @@ impl super::Planner<'_> {
             g.supply6.crates.values().any(|c| {
                 c.owner == me
                     && s.stocks[c.def as usize].supply == Some(kind)
-                    && (c.pos - at).length_sq_raw() <= sq_m(Fx::from_int(CRATE_NEAR_M))
+                    && within_m(c.pos, at, CRATE_NEAR_M)
             })
         };
         let far_enough =
@@ -765,23 +764,12 @@ impl super::Planner<'_> {
         let centre = if n > 0 {
             sum.div_int(n)
         } else {
-            let rel: Vec<(FxVec2, Rel)> = g
-                .points
+            g.points
                 .iter()
                 .zip(&s.map.points)
-                .map(|(c, ps)| {
-                    let rel = match c.owner {
-                        Some(o) if o == self.me => Rel::Own,
-                        None => Rel::Neutral,
-                        Some(_) => Rel::Enemy,
-                    };
-                    (ps.pos.into(), rel)
-                })
-                .collect();
-            rel.iter()
-                .filter(|(_, r)| *r == Rel::Own)
-                .max_by_key(|(p, _)| ((*p - base).length_sq_raw(), p.x.raw(), p.y.raw()))
-                .map(|(p, _)| *p)?
+                .filter(|(c, _)| c.owner == Some(self.me))
+                .map(|(_, ps)| FxVec2::from(ps.pos))
+                .max_by_key(|p| ((*p - base).length_sq_raw(), p.x.raw(), p.y.raw()))?
         };
         let back = (base - centre).normalize_or_zero();
         let at = self

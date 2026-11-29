@@ -61,7 +61,7 @@ use std::collections::BTreeMap;
 use frontline_content::setup::{Capability, member_trait};
 use serde::{Deserialize, Serialize};
 
-use super::{AiState, Known, Mine, NO_POINT, Planner, PointEval, Rel, TaskKind, sq_m};
+use super::{AiState, Known, Mine, NO_POINT, Planner, PointEval, Rel, TaskKind, sq_m, within_m};
 use crate::command::CommandKind;
 use crate::ecs::SimId;
 use crate::fire_mission::{self, intel_cols, intel_flag, mode};
@@ -446,8 +446,7 @@ impl Planner<'_> {
         }
         let mut rec = rec;
         let at = self.ents.transform[i].pos.xy();
-        if rec.arrived.is_none() && (at - rec.spot).length_sq_raw() <= sq_m(Fx::from_int(ARRIVED_M))
-        {
+        if rec.arrived.is_none() && within_m(at, rec.spot, ARRIVED_M) {
             rec.arrived = Some(tick);
         }
         if on_mission {
@@ -759,7 +758,7 @@ impl Planner<'_> {
         let spot = self
             .terrain
             .clamp(front + back * Fx::from_int(g.setup.rules.ai.infantry.support_back_m as i32));
-        let near = |a: FxVec2, r: i32| (a - spot).length_sq_raw() <= sq_m(Fx::from_int(r));
+        let near = |a: FxVec2, r: i32| within_m(a, spot, r);
         let on_track = match &sq.order {
             Order::Idle => near(m.lead, 40),
             Order::Move { target } => near(*target, 40),

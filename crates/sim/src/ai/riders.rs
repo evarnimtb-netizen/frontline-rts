@@ -43,7 +43,7 @@
 //! rides (L1 counts from it) and the tick of the drop order in Drop (no
 //! layout change: the plan's layout commit had these five fields only).
 
-use super::{Mine, MyTank, PointEval, Rel, TaskKind, sq_m};
+use super::{Mine, MyTank, PointEval, Rel, TaskKind, sq_m, within_m};
 use crate::command::CommandKind;
 use crate::ecs::{EntityKind, SimId};
 use crate::fx::{Fx, FxVec2};
@@ -226,9 +226,7 @@ impl super::Planner<'_> {
                 let near = (point - pos).length_sq_raw()
                     <= sq_m(Fx::from_int(a.drop_m.min(30_000) as i32));
                 let arrived = tank_order == Some(Order::Idle)
-                    && task.is_some_and(|t| {
-                        (t.target - pos).length_sq_raw() <= sq_m(Fx::from_int(ARRIVE_M))
-                    });
+                    && task.is_some_and(|t| within_m(t.target, pos, ARRIVE_M));
                 if near || arrived {
                     self.rider_off(j.tank, aboard);
                     j.phase = RIDER_DROP;

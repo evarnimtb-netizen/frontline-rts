@@ -1204,9 +1204,18 @@ pub(crate) fn mix_slot(s: &MatchSetup, t: u16) -> Option<usize> {
     s.rules.ai.mix.iter().position(|m| ty.tags.contains(&m.tag))
 }
 
+/// Height of an enemy soldier's eye above the ground (mm): the sight lines
+/// of the AI's cover and threat checks aim here.
+const ENEMY_EYE_MM: i32 = 1500;
+
 /// Squared distance bound for `m` metres, comparable with `length_sq_raw`.
 fn sq_m(m: Fx) -> u64 {
     FxVec2::new(m, Fx::ZERO).length_sq_raw()
+}
+
+/// Are `a` and `b` within `r` metres of each other?
+fn within_m(a: FxVec2, b: FxVec2, r: i32) -> bool {
+    (a - b).length_sq_raw() <= sq_m(Fx::from_int(r))
 }
 
 fn dist_m(a: FxVec2, b: FxVec2) -> i64 {
@@ -2742,8 +2751,7 @@ impl Planner<'_> {
                 .tasks
                 .get(&m.id)
                 .is_some_and(|t| t.kind == kind && t.point == i as u8);
-            let near =
-                |a: FxVec2, b: FxVec2, r: i32| (a - b).length_sq_raw() <= sq_m(Fx::from_int(r));
+            let near = |a: FxVec2, b: FxVec2, r: i32| within_m(a, b, r);
             // S10a-ai: men sent one by one under a dugout roof come out
             // with the squad order once the shelter ends.
             let sheltered = pt.rel == Rel::Own
@@ -2816,12 +2824,7 @@ impl Planner<'_> {
                     .map(|p| p.pos)
                     .min_by_key(|p| (*p - at).length_sq_raw())
             })
-            .or_else(|| {
-                (0..g.players.len())
-                    .filter(|&q| q != self.me.0 as usize)
-                    .map(|q| g.base_of(PlayerId(q as u8)))
-                    .min_by_key(|p| (*p - at).length_sq_raw())
-            })?;
+            .or_else(|| foe_bases(g, self.me).min_by_key(|p| (*p - at).length_sq_raw()))?;
         let dir = (toward - at).normalize_or_zero();
         if dir == FxVec2::ZERO {
             return None;
@@ -3167,7 +3170,7 @@ impl Planner<'_> {
                         (TaskKind::Defend, goal, i as u8)
                     }
                 };
-                let near = |a: FxVec2, r: i32| (a - goal).length_sq_raw() <= sq_m(Fx::from_int(r));
+                let near = |a: FxVec2, r: i32| within_m(a, goal, r);
                 let on_track = match &sq.order {
                     Order::Idle => near(t.pos, 20),
                     Order::Move { target } | Order::AttackMove { target } => near(*target, 15),
@@ -3272,9 +3275,7 @@ impl Planner<'_> {
             let slack = Fx::from_int(self.g.setup.rules.ai.armour.face_slack_deg as i32)
                 .mul(Fx::PI)
                 .div_int(180);
-            let same = vs
-                .face
-                .is_some_and(|f| (f - at).length_sq_raw() <= sq_m(Fx::from_int(20)));
+            let same = vs.face.is_some_and(|f| within_m(f, at, 20));
             if off > slack && !same {
                 self.ai.emit(
                     self.due,
@@ -3548,6 +3549,18 @@ impl Planner<'_> {
     }
 }
 
+/// Does `me`'s team hold a point owned by `owner` (his own or an ally's)?
+/// Neutral and hostile-held points are not held.
+fn team_holds(teams: &crate::teams::Teams, me: PlayerId, owner: Option<PlayerId>) -> bool {
+    owner.is_some_and(|o| !teams.hostile_id(me, o))
+}
+
+/// The bases of `me`'s hostile players, ascending slot (an ally's base is
+/// not an enemy base).
+fn foe_bases(g: &MatchState, me: PlayerId) -> impl Iterator<Item = FxVec2> + '_ {
+    g.teams.foes(me.0).map(|q| g.base_of(PlayerId(q)))
+}
+
 /// The kind of squad `id`'s task, if any.
 fn kind_of(tasks: &BTreeMap<SquadId, Task>, id: SquadId) -> Option<TaskKind> {
     tasks.get(&id).map(|t| t.kind)
@@ -3561,4 +3574,59 @@ fn ring_slot(at: FxVec2, k: u32) -> FxVec2 {
     // k · 2.1 rad keeps successive squads well apart on the ring.
     let (s, c) = Fx::from_ratio(k as i64 * 2100, 1000).wrap_angle().sin_cos();
     at + FxVec2::new(c, s) * Fx::from_int(8)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::teams::Teams;
+
+    /// S17: a point an ally holds counts as held (a breach or flame job
+    /// there is done); a neutral or hostile one does not.
+    #[test]
+    fn team_holds_counts_allies_not_foes_or_neutral() {
+        // Players 0 and 1 are allies, 2 is alone.
+        let teams = Teams::new(&[0, 0, 1], false);
+        let me = PlayerId(0);
+        assert!(team_holds(&teams, me, Some(PlayerId(0))));
+        assert!(team_holds(&teams, me, Some(PlayerId(1))));
+        assert!(!team_holds(&teams, me, Some(PlayerId(2))));
+        assert!(!team_holds(&teams, me, None));
+    }
+
+    /// S17: `foe_bases` lists the other team's bases only. A 4-slot
+    /// match, slots 0 and 1 against 2 and 3.
+    #[test]
+    fn foe_bases_skip_the_ally() {
+        let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../mods/ww2");
+        let defs = frontline_content::ModDefs::load(&root).unwrap();
+        let req = frontline_content::MatchRequest::skirmish(
+            1,
+            "ww2:germany",
+            "ww2:usa",
+            frontline_content::Difficulty::Normal,
+        );
+        let mut setup = defs.resolve(&req).unwrap();
+        let base = setup.map.bases[0].clone();
+        for at in [[96, 928], [928, 96]] {
+            let mut b = base.clone();
+            b.center = frontline_content::setup::FixedVec2::from_m(at);
+            setup.map.bases.push(b);
+        }
+        let proto = setup.players.clone();
+        setup.players = (0..4)
+            .map(|i| {
+                let mut p = proto[i % 2].clone();
+                p.base = i as u8;
+                p.team = i as u8 / 2;
+                p
+            })
+            .collect();
+        let w = crate::world::World::new_match(setup, 1).unwrap();
+        let g = w.game().unwrap();
+        let want: Vec<FxVec2> = [2u8, 3].iter().map(|&q| g.base_of(PlayerId(q))).collect();
+        let got: Vec<FxVec2> = foe_bases(g, PlayerId(0)).collect();
+        assert_eq!(got, want);
+        assert!(!got.contains(&g.base_of(PlayerId(1))));
+    }
 }
