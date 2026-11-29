@@ -72,14 +72,8 @@ pub fn run_relay(
             std::hint::spin_loop();
             sock.recv_from(&mut buf)?
         };
-        if let Some((n, from)) = first {
-            relay.on_datagram(from, &buf[..n], clock());
-            for _ in 1..MAX_DRAIN {
-                let Some((n, from)) = sock.recv_from(&mut buf)? else {
-                    break;
-                };
-                relay.on_datagram(from, &buf[..n], clock());
-            }
+        if let Some(first) = first {
+            drain_burst(relay, sock, &mut buf, first, &clock)?;
         }
         let now = clock();
         relay.poll(now);
@@ -113,6 +107,29 @@ pub fn run_relay(
         let _ = w.flush();
     }
     Ok(())
+}
+
+/// Hands `first` and then up to `MAX_DRAIN - 1` more waiting datagrams to
+/// the relay, so a flood cannot keep the loop from closing turns and
+/// resending. Returns how many datagrams it handled.
+fn drain_burst(
+    relay: &mut Relay,
+    sock: &mut impl Transport,
+    buf: &mut [u8],
+    first: (usize, SocketAddr),
+    clock: &impl Fn() -> u64,
+) -> io::Result<usize> {
+    let (n, from) = first;
+    relay.on_datagram(from, &buf[..n], clock());
+    let mut handled = 1;
+    while handled < MAX_DRAIN {
+        let Some((n, from)) = sock.recv_from(buf)? else {
+            break;
+        };
+        relay.on_datagram(from, &buf[..n], clock());
+        handled += 1;
+    }
+    Ok(handled)
 }
 
 /// A relay on its own thread (the host's in-game relay).
@@ -249,6 +266,10 @@ mod tests {
 
     #[test]
     fn a_flood_does_not_starve_the_relay_clock() {
+        // One burst handles at most MAX_DRAIN datagrams, then returns to
+        // the loop's poll, however many are still waiting. (The loop's
+        // first receive is `recv_wait` or `recv_from` depending on the
+        // platform's spin margin, so the burst is tested directly.)
         let passes = Rc::new(Cell::new(0));
         let stop = Arc::new(AtomicBool::new(false));
         let mut sock = Flood {
@@ -258,8 +279,13 @@ mod tests {
             stop_after: 10 * MAX_DRAIN,
         };
         let mut relay = Relay::new(RelayConfig::default(), TokenSource::os());
+        let mut buf = vec![0u8; RECV_BUF];
+        let first = sock.recv_from(&mut buf).unwrap().unwrap();
+        let handled = drain_burst(&mut relay, &mut sock, &mut buf, first, &|| 0).unwrap();
+        assert_eq!(handled, MAX_DRAIN);
+        assert_eq!(sock.served, MAX_DRAIN);
+        // The whole loop still ends once the flood stops.
         run_relay(&mut relay, &mut sock, &stop, || 0, None, None, true).unwrap();
-        // Each pass ends in a poll; one unbroken drain would be one pass.
-        assert!(passes.get() >= 9, "{} passes", passes.get());
+        assert!(sock.served >= 10 * MAX_DRAIN);
     }
 }
