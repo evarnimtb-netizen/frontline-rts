@@ -82,6 +82,16 @@ macro_rules! tuning_table {
     };
 }
 
+/// S19: the default functions of the AI fine keys (former sim constants),
+/// one line per key. Each is the key's serde default and the value its
+/// table's `Default` (or `legacy`) uses: the one place a default is
+/// written in Rust.
+macro_rules! s19_defaults {
+    ($($name:ident = $v:literal,)*) => {
+        $( fn $name() -> u32 { $v } )*
+    };
+}
+
 tuning_table! {
     /// `[combat.body]`: a soldier's hit capsule and posture points. Heights
     /// are from the feet.
@@ -527,7 +537,37 @@ tuning_table! {
         push_without_supply_m: 0..=5000 = "d_s13_push_without_supply_m",
         /// ... holding at most this many main-gun rounds goes back.
         tank_reserve_rounds: 0..=200 = "d_s13_tank_reserve_rounds",
+        /// S19 (was `ENEMY_EYE_MM`): height of an enemy soldier's eye above the ground: the
+        /// sight lines of the AI's cover and threat checks aim here (mm).
+        enemy_eye_mm: 0..=3000 = "d_s19_armour_enemy_eye_mm",
+        /// S19 (was `CREW_WAIT_M`): a crew squad within this of its own abandoned vehicle waits
+        /// there while men are still getting out (m).
+        crew_wait_m: 0..=2000 = "d_s19_armour_crew_wait_m",
+        /// S19 (was `BACKOFF_M`): an open-topped vehicle backs off this far from the infantry
+        /// (m).
+        open_top_backoff_m: 0..=2000 = "d_s19_armour_open_top_backoff_m",
+        /// S19 (was `AT_SPOT_M`): an overwatch or recon vehicle is at its spot within this (m).
+        overwatch_at_spot_m: 1..=100 = "d_s19_armour_overwatch_at_spot_m",
+        /// S19 (was `ON_TRACK_M`): a move order within this of the spot needs no new order (m).
+        overwatch_on_track_m: 0..=100 = "d_s19_armour_overwatch_on_track_m",
+        /// S19 (was `SPOT_GIVE_UP_S`): a vehicle idle short of its spot this long after the
+        /// spot was chosen takes where it stands as the spot (s): the spot was on ground it
+        /// cannot reach, and re-sending it there only re-runs a failed path search.
+        overwatch_give_up_s: 0..=3600 = "d_s19_armour_overwatch_give_up_s",
+        /// S19 (was `ENEMY_SIDE_M`): the threat on the enemy side of a point with no known
+        /// vehicle (m).
+        enemy_side_m: 0..=2000 = "d_s19_armour_enemy_side_m",
     }
+}
+
+s19_defaults! {
+    d_s19_armour_enemy_eye_mm = 1500,
+    d_s19_armour_crew_wait_m = 30,
+    d_s19_armour_open_top_backoff_m = 40,
+    d_s19_armour_overwatch_at_spot_m = 6,
+    d_s19_armour_overwatch_on_track_m = 5,
+    d_s19_armour_overwatch_give_up_s = 20,
+    d_s19_armour_enemy_side_m = 150,
 }
 
 fn d_s13_zero() -> u32 {
@@ -1398,7 +1438,17 @@ tuning_table! {
         /// squads, rounded up, at least one (0, the default: one bearer
         /// squad, as in S6).
         mortars_per_bearers: 0..=64 = "d_mortars_per_bearers",
+        /// S19 (was `RING_M`): candidate HQ spots lie this far around the first (m).
+        hq_ring_m: 0..=500 = "d_s19_supply_hq_ring_m",
+        /// S19 (was `TANK_SIDE_M`): a crate for a tank is set down this far from its centre,
+        /// toward the bearers (m): past the hull's half width and avoidance pad.
+        tank_side_m: 0..=100 = "d_s19_supply_tank_side_m",
     }
+}
+
+s19_defaults! {
+    d_s19_supply_hq_ring_m = 20,
+    d_s19_supply_tank_side_m = 4,
 }
 
 fn d_mortars_per_bearers() -> u32 {
@@ -1461,7 +1511,17 @@ tuning_table! {
         /// S8b: 1: the unload is ordered on arrival, while it still rolls;
         /// 0: once stopped.
         unload_rolling: 0..=1 = "d_tr_unload_rolling",
+        /// S19 (was `MEET_REPATH_M`): a meeting spot that moved this far gets a new move order
+        /// (m).
+        meet_repath_m: 0..=2000 = "d_s19_transport_meet_repath_m",
+        /// S19 (was `RIDER_EYE_MM`): eye height of the riders' sight lines (the rim) (mm).
+        rider_eye_mm: 0..=3000 = "d_s19_transport_rider_eye_mm",
     }
+}
+
+s19_defaults! {
+    d_s19_transport_meet_repath_m = 25,
+    d_s19_transport_rider_eye_mm = 1800,
 }
 
 fn d_tr_min_ride_m() -> u32 {
@@ -1540,7 +1600,26 @@ tuning_table! {
         at_threat_m: 0..=2000,
         /// ... this far per order (m).
         backoff_m: 1..=500,
+        /// S19 (was `BACKOFF_GAP_S`): a recon car orders no second back-off within this (s):
+        /// one it cannot drive ends idle at once, and re-sending it only re-runs a path search.
+        backoff_gap_s: 0..=3600 = "d_s19_recon_backoff_gap_s",
+        /// S19 (was `CLEAR_SLACK_M`): a recon car's spot is clear this far outside
+        /// `at_threat_m` (m); more than `[ai.armour] overwatch_at_spot_m`, so a car stopped at
+        /// it is not in reach of the threat.
+        clear_slack_m: 0..=2000 = "d_s19_recon_clear_slack_m",
+        /// S19 (was `CLEAR_STEP_M`): a spot in a threat's reach moves toward the own base in
+        /// steps of this (m) ...
+        clear_step_m: 1..=500 = "d_s19_recon_clear_step_m",
+        /// ... at most this many times.
+        clear_steps: 1..=64 = "d_s19_recon_clear_steps",
     }
+}
+
+s19_defaults! {
+    d_s19_recon_backoff_gap_s = 10,
+    d_s19_recon_clear_slack_m = 12,
+    d_s19_recon_clear_step_m = 20,
+    d_s19_recon_clear_steps = 16,
 }
 
 impl AiReconTuning {
@@ -1557,6 +1636,10 @@ impl Default for AiReconTuning {
             view_back_m: 150,
             at_threat_m: 200,
             backoff_m: 60,
+            backoff_gap_s: d_s19_recon_backoff_gap_s(),
+            clear_slack_m: d_s19_recon_clear_slack_m(),
+            clear_step_m: d_s19_recon_clear_step_m(),
+            clear_steps: d_s19_recon_clear_steps(),
         }
     }
 }
@@ -1639,7 +1722,27 @@ tuning_table! {
         resite_idle_s: 0..=3600,
         /// Most moves per gun.
         resite_max: 0..=20,
+        /// S19 (was `GUN_EYE_MM`): eye height of a gun site's sight lines (mm) ...
+        eye_mm: 0..=3000 = "d_s19_guns_eye_mm",
+        /// ... and of the low line that decides hull-down (mm; at most `eye_mm`).
+        low_eye_mm: 0..=3000 = "d_s19_guns_low_eye_mm",
+        /// S19 (was `BACK_OFF_M`): a site given up for contact moves this far toward the base
+        /// (m).
+        back_off_m: 0..=2000 = "d_s19_guns_back_off_m",
+        /// S19 (was `RECREW_CLEAR_M`): a neutral gun with an enemy this close is left alone
+        /// (m).
+        recrew_clear_m: 0..=2000 = "d_s19_guns_recrew_clear_m",
+        /// S19 (was `PIT_HALF_M`): half the length of a gun pit's line (m).
+        pit_half_m: 1..=20 = "d_s19_guns_pit_half_m",
     }
+}
+
+s19_defaults! {
+    d_s19_guns_eye_mm = 1200,
+    d_s19_guns_low_eye_mm = 450,
+    d_s19_guns_back_off_m = 60,
+    d_s19_guns_recrew_clear_m = 40,
+    d_s19_guns_pit_half_m = 2,
 }
 
 fn d_gun_site_forward_m() -> u32 {
@@ -1671,6 +1774,13 @@ impl AiGunsTuning {
             at,
             ("site_min_m", self.site_min_m),
             ("site_max_m", self.site_max_m),
+        );
+        // S19: the low (hull-down) line is not above the site's eye line.
+        check_order(
+            out,
+            at,
+            ("low_eye_mm", self.low_eye_mm),
+            ("eye_mm", self.eye_mm),
         );
     }
 }
@@ -1711,6 +1821,11 @@ impl Default for AiGunsTuning {
             recrew_gap_s: 60,
             resite_idle_s: 120,
             resite_max: 3,
+            eye_mm: d_s19_guns_eye_mm(),
+            low_eye_mm: d_s19_guns_low_eye_mm(),
+            back_off_m: d_s19_guns_back_off_m(),
+            recrew_clear_m: d_s19_guns_recrew_clear_m(),
+            pit_half_m: d_s19_guns_pit_half_m(),
         }
     }
 }
@@ -1818,7 +1933,76 @@ tuning_table! {
         /// with no vehicle that is not a crew: rifle, MG, AT, mortar,
         /// engineer, other); 0 = off. A running job is never cancelled.
         build_min_squads: 0..=64 = "d_fort_gate_off",
+        /// S19 (was `LOAD_TRIES`): loads a builder job asks for before it goes with what it
+        /// has.
+        load_tries: 0..=8 = "d_s19_fort_load_tries",
+        /// S19 (was `SITE_NEAR_M`): a nest, dugout or wall "exists" near its site within this
+        /// (m).
+        site_near_m: 0..=100 = "d_s19_fort_site_near_m",
+        /// S19 (was `FACING_M`): a point work's facing point lies this far toward the enemy
+        /// (m).
+        facing_m: 1..=500 = "d_s19_fort_facing_m",
+        /// S19 (was `WALL_LEN_M`): the sandbag wall at a gun is this long (m; two 2 m
+        /// segments).
+        gun_wall_len_m: 1..=100 = "d_s19_fort_gun_wall_len_m",
+        /// S19 (was `WIRE_RETRY_M`): the wire's fallback distance when the first line is
+        /// refused (m).
+        wire_retry_m: 0..=500 = "d_s19_fort_wire_retry_m",
+        /// S19 (was `RUN_DRIVE_S`): a truck run gives up this long after its start beyond
+        /// `material_wait_s` (the drive there, s).
+        run_drive_s: 0..=3600 = "d_s19_fort_run_drive_s",
+        /// S19 (was `REFUSED_S`): fix F4/F17: a refused work is remembered this long: its job
+        /// stays parked, its squad free, and the point does not want that work meanwhile (s).
+        work_refused_s: 0..=3600 = "d_s19_fort_work_refused_s",
+        /// S19 (was `DUGOUTS_MAX`): fix F5 (spec 3.3 "2 per player"): most dugouts one AI
+        /// keeps.
+        dugouts_max: 0..=8 = "d_s19_fort_dugouts_max",
+        /// S19 (was `WATCH_STALL_X`): fix F13: a watched work whose step (a line: its segment)
+        /// has not moved for this many times the step's time at the squad's strength ...
+        watch_stall_x: 1..=20 = "d_s19_fort_watch_stall_x",
+        /// ... plus this ends its job (s; pinned men or men off their spots add no work).
+        watch_slack_s: 0..=3600 = "d_s19_fort_watch_slack_s",
+        /// S19 (was `WATCH_NEAR_M`): fix F13: a builder whose leader is farther than this from
+        /// the site is still on its way, not stalled (m).
+        watch_near_m: 0..=2000 = "d_s19_fort_watch_near_m",
+        /// S19 (was `SHELTER_STEP_MM`): the step between the shelter spots of one dugout (mm).
+        shelter_step_mm: 50..=5000 = "d_s19_fort_shelter_step_mm",
+        /// S19 (was `EYE_MM`): eye height of the breach's wire sight line (mm) ...
+        wire_eye_mm: 0..=3000 = "d_s19_fort_wire_eye_mm",
+        /// ... and the height it aims at on the wire (mm).
+        wire_mark_mm: 0..=3000 = "d_s19_fort_wire_mark_mm",
+        /// S19 (was `STAGE_ARRIVE_M`): the breach squad is at its stage spot this close (m).
+        stage_arrive_m: 1..=100 = "d_s19_fort_stage_arrive_m",
+        /// S19 (was `SMOKE_SLACK_M`): stage D (owner "fix smoke"): a breach squad that throws
+        /// its own smoke stages this much inside its throw reach (m; men stand around the
+        /// leader) ...
+        smoke_slack_m: 0..=100 = "d_s19_fort_smoke_slack_m",
+        /// ... and is at that stage spot this close (m).
+        smoke_arrive_m: 1..=100 = "d_s19_fort_smoke_arrive_m",
+        /// S19 (was `CHARGE_NEAR_M`): a laid charge counts for the crossing this close (m).
+        charge_near_m: 0..=100 = "d_s19_fort_charge_near_m",
     }
+}
+
+s19_defaults! {
+    d_s19_fort_load_tries = 2,
+    d_s19_fort_site_near_m = 6,
+    d_s19_fort_facing_m = 10,
+    d_s19_fort_gun_wall_len_m = 4,
+    d_s19_fort_wire_retry_m = 25,
+    d_s19_fort_run_drive_s = 180,
+    d_s19_fort_work_refused_s = 300,
+    d_s19_fort_dugouts_max = 2,
+    d_s19_fort_watch_stall_x = 3,
+    d_s19_fort_watch_slack_s = 60,
+    d_s19_fort_watch_near_m = 12,
+    d_s19_fort_shelter_step_mm = 250,
+    d_s19_fort_wire_eye_mm = 1500,
+    d_s19_fort_wire_mark_mm = 500,
+    d_s19_fort_stage_arrive_m = 10,
+    d_s19_fort_smoke_slack_m = 3,
+    d_s19_fort_smoke_arrive_m = 3,
+    d_s19_fort_charge_near_m = 6,
 }
 
 fn d_fort_gate_off() -> u32 {
@@ -1879,6 +2063,24 @@ impl Default for AiFortTuning {
             hold_max: d_fort_hold_max(),
             build_after_s: d_fort_gate_off(),
             build_min_squads: d_fort_gate_off(),
+            load_tries: d_s19_fort_load_tries(),
+            site_near_m: d_s19_fort_site_near_m(),
+            facing_m: d_s19_fort_facing_m(),
+            gun_wall_len_m: d_s19_fort_gun_wall_len_m(),
+            wire_retry_m: d_s19_fort_wire_retry_m(),
+            run_drive_s: d_s19_fort_run_drive_s(),
+            work_refused_s: d_s19_fort_work_refused_s(),
+            dugouts_max: d_s19_fort_dugouts_max(),
+            watch_stall_x: d_s19_fort_watch_stall_x(),
+            watch_slack_s: d_s19_fort_watch_slack_s(),
+            watch_near_m: d_s19_fort_watch_near_m(),
+            shelter_step_mm: d_s19_fort_shelter_step_mm(),
+            wire_eye_mm: d_s19_fort_wire_eye_mm(),
+            wire_mark_mm: d_s19_fort_wire_mark_mm(),
+            stage_arrive_m: d_s19_fort_stage_arrive_m(),
+            smoke_slack_m: d_s19_fort_smoke_slack_m(),
+            smoke_arrive_m: d_s19_fort_smoke_arrive_m(),
+            charge_near_m: d_s19_fort_charge_near_m(),
         }
     }
 }
@@ -2017,7 +2219,94 @@ tuning_table! {
         /// pulls a free builder only within this of the site (m; sweeps
         /// and demolitions keep `sweep_reach_m`).
         mine_assign_reach_m: 0..=2000 = "d_obst_mine_assign_reach_m",
+        /// S19 (was `BARRIER_LEN_M`): S10b-ai R5: the log barrier before a gun is at most this
+        /// long (m).
+        barrier_len_m: 1..=500 = "d_s19_obstacles_barrier_len_m",
+        /// S19 (was `BUNKER_NEAR_M`): S10b-ai R5: a built bunker anchors its point's hedgehog
+        /// row within this of the point (m).
+        bunker_near_m: 0..=2000 = "d_s19_obstacles_bunker_near_m",
+        /// S19 (was `OWN_BLOCKED_M`): S10b-ai `own_blocked`: an own blocking piece this near a
+        /// failed own vehicle blocks it (m; spec 3 item 3).
+        own_blocked_m: 0..=100 = "d_s19_obstacles_own_blocked_m",
+        /// S19 (was `SITE_TAKEN_M`): S10b-ai (spec 5): another work this near an S10b job's
+        /// site takes it (m).
+        site_taken_m: 0..=100 = "d_s19_obstacles_site_taken_m",
+        /// S19 (was `FRONT_AT_SITE_M`): S10c-ai F5: a front builder whose leader is this near
+        /// its site is "at the site": its own threat radius is then `front_site_threat_m` (m).
+        front_at_site_m: 0..=2000 = "d_s19_obstacles_front_at_site_m",
+        /// S19 (was `FRONT_LAID_M`): S10c-ai F6: a mine (wire section) of a front line counts
+        /// as laid when an own one of the blueprint is this near its site (m).
+        front_laid_m: 0..=100 = "d_s19_obstacles_front_laid_m",
+        /// S19 (was `REFUSAL_KEEP_MIN_S`): a refusal is kept at least this long (s; spec 3: the
+        /// larger of `refused_s` and this).
+        refused_keep_min_s: 0..=3600 = "d_s19_obstacles_refused_keep_min_s",
+        /// S19 (was `SHORT_M`): a swept lane starts this far short of the first suspect or mine
+        /// (m).
+        sweep_short_m: 0..=500 = "d_s19_obstacles_sweep_short_m",
+        /// S19 (was `HOLD_M`): attackers hold this far short of the lane start (m).
+        sweep_hold_m: 0..=500 = "d_s19_obstacles_sweep_hold_m",
+        /// S19 (was `ARRIVE_M`): go: the sweeper's leader this close to the lane start sends
+        /// the order (m).
+        sweep_arrive_m: 1..=100 = "d_s19_obstacles_sweep_arrive_m",
+        /// S19 (was `STRONG_PCT`): a sweeper below this strength ends its job (%).
+        sweep_strong_pct: 0..=100 = "d_s19_obstacles_sweep_strong_pct",
+        /// S19 (was `FILE_PAST_M`): single file: a man walks this far beyond the lane end (m)
+        /// ...
+        file_past_m: 0..=100 = "d_s19_obstacles_file_past_m",
+        /// ... and counts as past it this far beyond the end (m; at most `file_past_m`).
+        file_done_m: 0..=100 = "d_s19_obstacles_file_done_m",
+        /// S19 (was `FILE_GAP_M`): the next man enters once the one before is this far into the
+        /// lane; the queue behind the start keeps this spacing (m).
+        file_gap_m: 1..=100 = "d_s19_obstacles_file_gap_m",
+        /// S19 (was `FILE_NEAR_M`): a squad files once a man is this close to the lane start
+        /// (m; the attackers hold `sweep_hold_m` short of it).
+        file_near_m: 0..=2000 = "d_s19_obstacles_file_near_m",
+        /// S19 (was `FILE_IN_M`): a man this far short of the lane start counts as in it (m).
+        file_in_m: 0..=100 = "d_s19_obstacles_file_in_m",
+        /// S19 (was `STALL_X`): sweep L2: a phase's stall time is this many nominal steps ...
+        sweep_stall_x: 1..=20 = "d_s19_obstacles_sweep_stall_x",
+        /// ... plus this (s).
+        sweep_stall_slack_s: 0..=3600 = "d_s19_obstacles_sweep_stall_slack_s",
+        /// S19 (was `STAND_M`): demolition: the squad walks to this far short of the piece, on
+        /// the vehicle's side (m).
+        demolish_stand_m: 0..=100 = "d_s19_obstacles_demolish_stand_m",
+        /// S19 (was `ARRIVE_M`): go: the squad's leader this close to its stand point sends the
+        /// order (m).
+        demolish_arrive_m: 1..=100 = "d_s19_obstacles_demolish_arrive_m",
+        /// S19 (was `THERE_M`): a vehicle standing this close to its goal has reached it (m).
+        demolish_there_m: 1..=100 = "d_s19_obstacles_demolish_there_m",
+        /// S19 (was `STALL_X`): demolition L2: a phase's stall time is this many nominal steps
+        /// ...
+        demolish_stall_x: 1..=20 = "d_s19_obstacles_demolish_stall_x",
+        /// ... plus this (s).
+        demolish_stall_slack_s: 0..=3600 = "d_s19_obstacles_demolish_stall_slack_s",
     }
+}
+
+s19_defaults! {
+    d_s19_obstacles_barrier_len_m = 20,
+    d_s19_obstacles_bunker_near_m = 40,
+    d_s19_obstacles_own_blocked_m = 8,
+    d_s19_obstacles_site_taken_m = 2,
+    d_s19_obstacles_front_at_site_m = 20,
+    d_s19_obstacles_front_laid_m = 1,
+    d_s19_obstacles_refused_keep_min_s = 300,
+    d_s19_obstacles_sweep_short_m = 10,
+    d_s19_obstacles_sweep_hold_m = 10,
+    d_s19_obstacles_sweep_arrive_m = 8,
+    d_s19_obstacles_sweep_strong_pct = 60,
+    d_s19_obstacles_file_past_m = 5,
+    d_s19_obstacles_file_done_m = 2,
+    d_s19_obstacles_file_gap_m = 3,
+    d_s19_obstacles_file_near_m = 30,
+    d_s19_obstacles_file_in_m = 2,
+    d_s19_obstacles_sweep_stall_x = 3,
+    d_s19_obstacles_sweep_stall_slack_s = 60,
+    d_s19_obstacles_demolish_stand_m = 4,
+    d_s19_obstacles_demolish_arrive_m = 8,
+    d_s19_obstacles_demolish_there_m = 10,
+    d_s19_obstacles_demolish_stall_x = 3,
+    d_s19_obstacles_demolish_stall_slack_s = 60,
 }
 
 fn d_obst_zero() -> u32 {
@@ -2073,8 +2362,16 @@ fn d_obst_at_rows() -> u32 {
 }
 
 impl AiObstacleTuning {
-    /// `at_mines` lives under `mines`; nothing else ties keys together.
-    fn check_more(&self, _at: &str, _out: &mut Vec<Issue>) {}
+    /// `at_mines` lives under `mines`. S19: a man counts as past the lane
+    /// end no farther out than he walks (`file_done_m <= file_past_m`).
+    fn check_more(&self, at: &str, out: &mut Vec<Issue>) {
+        check_order(
+            out,
+            at,
+            ("file_done_m", self.file_done_m),
+            ("file_past_m", self.file_past_m),
+        );
+    }
 }
 
 impl Default for AiObstacleTuning {
@@ -2133,6 +2430,29 @@ impl Default for AiObstacleTuning {
             belt_detour_pct: d_obst_belt_detour_pct(),
             builder_cards_min: d_obst_zero(),
             mine_assign_reach_m: d_obst_mine_assign_reach_m(),
+            barrier_len_m: d_s19_obstacles_barrier_len_m(),
+            bunker_near_m: d_s19_obstacles_bunker_near_m(),
+            own_blocked_m: d_s19_obstacles_own_blocked_m(),
+            site_taken_m: d_s19_obstacles_site_taken_m(),
+            front_at_site_m: d_s19_obstacles_front_at_site_m(),
+            front_laid_m: d_s19_obstacles_front_laid_m(),
+            refused_keep_min_s: d_s19_obstacles_refused_keep_min_s(),
+            sweep_short_m: d_s19_obstacles_sweep_short_m(),
+            sweep_hold_m: d_s19_obstacles_sweep_hold_m(),
+            sweep_arrive_m: d_s19_obstacles_sweep_arrive_m(),
+            sweep_strong_pct: d_s19_obstacles_sweep_strong_pct(),
+            file_past_m: d_s19_obstacles_file_past_m(),
+            file_done_m: d_s19_obstacles_file_done_m(),
+            file_gap_m: d_s19_obstacles_file_gap_m(),
+            file_near_m: d_s19_obstacles_file_near_m(),
+            file_in_m: d_s19_obstacles_file_in_m(),
+            sweep_stall_x: d_s19_obstacles_sweep_stall_x(),
+            sweep_stall_slack_s: d_s19_obstacles_sweep_stall_slack_s(),
+            demolish_stand_m: d_s19_obstacles_demolish_stand_m(),
+            demolish_arrive_m: d_s19_obstacles_demolish_arrive_m(),
+            demolish_there_m: d_s19_obstacles_demolish_there_m(),
+            demolish_stall_x: d_s19_obstacles_demolish_stall_x(),
+            demolish_stall_slack_s: d_s19_obstacles_demolish_stall_slack_s(),
         }
     }
 }
@@ -2170,7 +2490,33 @@ tuning_table! {
         /// S10b-ai switch (F8, L5): a truck's give-up is remembered as a
         /// refused goal and not ordered again.
         refusal_memory: 0..=1 = "d_truck_refusal_memory",
+        /// S19 (was `SETTLE_M`): a follow spot this close to the last move needs no new order
+        /// (m).
+        settle_m: 0..=2000 = "d_s19_truck_settle_m",
+        /// S19 (was `RING_M`): candidates around a follow spot lie this far off (m) ...
+        ring_m: 0..=500 = "d_s19_truck_ring_m",
+        /// ... and there are this many.
+        ring_n: 1..=32 = "d_s19_truck_ring_n",
+        /// S19 (was `FLEE_STEP_M`): a fleeing truck goes this far per order (m).
+        flee_step_m: 1..=2000 = "d_s19_truck_flee_step_m",
+        /// S19 (was `CRATE_NEAR_M`): a crate lying this close to a client means it needs no
+        /// other (m).
+        crate_near_m: 0..=2000 = "d_s19_truck_crate_near_m",
+        /// S19 (was `JOB_MAX_S`): a job serves or drops at most this long (s).
+        job_max_s: 1..=3600 = "d_s19_truck_job_max_s",
+        /// S19 (was `TRUCK_MM`): eye height of a truck's sight lines (mm).
+        eye_mm: 0..=5000 = "d_s19_truck_eye_mm",
     }
+}
+
+s19_defaults! {
+    d_s19_truck_settle_m = 40,
+    d_s19_truck_ring_m = 25,
+    d_s19_truck_ring_n = 8,
+    d_s19_truck_flee_step_m = 60,
+    d_s19_truck_crate_near_m = 12,
+    d_s19_truck_job_max_s = 180,
+    d_s19_truck_eye_mm = 2000,
 }
 
 impl AiTruckTuning {
@@ -2195,6 +2541,13 @@ impl Default for AiTruckTuning {
             max_fails: 2,
             repath_s: 8,
             refusal_memory: d_truck_refusal_memory(),
+            settle_m: d_s19_truck_settle_m(),
+            ring_m: d_s19_truck_ring_m(),
+            ring_n: d_s19_truck_ring_n(),
+            flee_step_m: d_s19_truck_flee_step_m(),
+            crate_near_m: d_s19_truck_crate_near_m(),
+            job_max_s: d_s19_truck_job_max_s(),
+            eye_mm: d_s19_truck_eye_mm(),
         }
     }
 }
@@ -2230,6 +2583,8 @@ impl Default for AiTransportTuning {
             counted_ride_m: d_tr_counted_ride_m(),
             drop_short_m: d_tr_drop_short_m(),
             unload_rolling: d_tr_unload_rolling(),
+            meet_repath_m: d_s19_transport_meet_repath_m(),
+            rider_eye_mm: d_s19_transport_rider_eye_mm(),
         }
     }
 }
@@ -2247,6 +2602,8 @@ impl Default for AiSupplyTuning {
             hq_after_s: 60,
             dry_walk_s: 120,
             mortars_per_bearers: 0,
+            hq_ring_m: d_s19_supply_hq_ring_m(),
+            tank_side_m: d_s19_supply_tank_side_m(),
         }
     }
 }
@@ -2613,7 +2970,25 @@ tuning_table! {
         /// (`[fire_mission] map_fire_error_pct` / `_min_m`) is at most this
         /// (m; 1000, the default: no limit).
         map_fire_max_miss_m: 0..=1000 = "default_map_fire_max_miss_m",
+        /// S19 (was `MIN_BOMBS`): a squad holding fewer bombs orders no mission: the man with
+        /// the last one may fall before the order applies (the sim would refuse it).
+        min_bombs: 1..=50 = "d_s19_mortar_min_bombs",
+        /// S19 (was `SPOT_CLEAR_M`): a spotter spot within this of a spotted enemy is passed
+        /// over (m).
+        spot_clear_m: 0..=2000 = "d_s19_mortar_spot_clear_m",
+        /// S19 (was `STILL_TICKS`): an enemy soldier standing still this long is scored as a
+        /// fixed target (ms; in ticks `still_ms * hz / 1000`: 90 at 30 Hz).
+        still_ms: 0..=60000 = "d_s19_mortar_still_ms",
+        /// S19 (was `ARRIVED_M`): a spotter within this of his spot has arrived (m).
+        spot_arrived_m: 1..=100 = "d_s19_mortar_spot_arrived_m",
     }
+}
+
+s19_defaults! {
+    d_s19_mortar_min_bombs = 2,
+    d_s19_mortar_spot_clear_m = 50,
+    d_s19_mortar_still_ms = 3000,
+    d_s19_mortar_spot_arrived_m = 5,
 }
 
 fn default_map_fire_max_miss_m() -> u32 {
@@ -2634,6 +3009,10 @@ impl AiMortarTuning {
             map_fire_min_pct: 60,
             map_fire_min_score: 40,
             map_fire_max_miss_m: 1000,
+            min_bombs: d_s19_mortar_min_bombs(),
+            spot_clear_m: d_s19_mortar_spot_clear_m(),
+            still_ms: d_s19_mortar_still_ms(),
+            spot_arrived_m: d_s19_mortar_spot_arrived_m(),
         }
     }
 }
@@ -2948,7 +3327,18 @@ tuning_table! {
         /// `[vehicles.guns] self_defence_m` (struck, or a known enemy
         /// vehicle within `[ai.guns] engage_still_m`: no hold).
         direct_in_budget: 0..=1 = "d_arty_zero",
+        /// S19 (was `FO_CLEAR_M`): a known enemy this close to an observer team clears its post
+        /// (m).
+        fo_clear_m: 0..=2000 = "d_s19_arty_fo_clear_m",
+        /// S19 (was `FO_ARRIVED_M`): an observer team whose leader is this close to its post
+        /// has arrived (m).
+        fo_arrived_m: 1..=100 = "d_s19_arty_fo_arrived_m",
     }
+}
+
+s19_defaults! {
+    d_s19_arty_fo_clear_m = 80,
+    d_s19_arty_fo_arrived_m = 10,
 }
 
 fn d_arty_zero() -> u32 {
@@ -3016,6 +3406,8 @@ impl Default for AiArtyTuning {
             how_reserve_mp: 300,
             light: 0,
             direct_in_budget: 0,
+            fo_clear_m: d_s19_arty_fo_clear_m(),
+            fo_arrived_m: d_s19_arty_fo_arrived_m(),
         }
     }
 }
@@ -3242,7 +3634,26 @@ tuning_table! {
         enemy_clear_m: 0..=2000 = "d_am_enemy_clear_m",
         /// A5: reinforce a squad under this share of its card size (%).
         reinforce_below_pct: 1..=100 = "d_am_reinforce_below_pct",
+        /// S19 (was `STALL_S`): a job (a walk, a wait, a tend) with no new phase for this long
+        /// is dropped (s; plan 5 liveness).
+        stall_s: 1..=3600 = "d_s19_medic_stall_s",
+        /// S19 (was `CARRY_CLEAR_M`): A3: a stabilised man is carried only with no other own
+        /// unstabilised downed man this close to him (m).
+        carry_clear_m: 0..=2000 = "d_s19_medic_carry_clear_m",
+        /// S19 (was `FIELD_REACH_M`): A3: a field team looks for downed men this far from its
+        /// leader (m).
+        field_reach_m: 0..=2000 = "d_s19_medic_field_reach_m",
+        /// S19 (was `FOLLOW_SLACK_M`): A3: a following team is re-ordered when its leader is
+        /// farther than this from its spot (m).
+        follow_slack_m: 0..=2000 = "d_s19_medic_follow_slack_m",
     }
+}
+
+s19_defaults! {
+    d_s19_medic_stall_s = 120,
+    d_s19_medic_carry_clear_m = 30,
+    d_s19_medic_field_reach_m = 100,
+    d_s19_medic_follow_slack_m = 20,
 }
 
 fn d_am_max_teams() -> u32 {
@@ -3278,6 +3689,10 @@ impl Default for AiMedicTuning {
             front_m: 60,
             enemy_clear_m: 40,
             reinforce_below_pct: 60,
+            stall_s: d_s19_medic_stall_s(),
+            carry_clear_m: d_s19_medic_carry_clear_m(),
+            field_reach_m: d_s19_medic_field_reach_m(),
+            follow_slack_m: d_s19_medic_follow_slack_m(),
         }
     }
 }
@@ -3665,7 +4080,36 @@ tuning_table! {
         /// far (m; `stand_m` is a bunker's): a flat stream from farther
         /// ends on the near parapet.
         stand_trench_m: 1..=1000 = "d_af_stand_trench_m",
+        /// S19 (was `TARGET_CLEAR_M`): spec 7: the burn ends with no known enemy this close to
+        /// the target (m).
+        target_clear_m: 0..=1000 = "d_s19_flame_target_clear_m",
+        /// S19 (was `BUNKER_MANNED_M`): a known enemy this close to a bunker's centre mans it
+        /// (m).
+        bunker_manned_m: 0..=1000 = "d_s19_flame_bunker_manned_m",
+        /// S19 (was `FAILED_NEAR_M`): a target this close to a failed one is the same target
+        /// (m; L3).
+        failed_near_m: 0..=1000 = "d_s19_flame_failed_near_m",
+        /// S19 (was `STAGE_ARRIVE_M`): the squad is at its stage spot this close (m) ...
+        stage_arrive_m: 1..=100 = "d_s19_flame_stage_arrive_m",
+        /// ... and the flame man at his stand spot this close (m).
+        stand_arrive_m: 1..=100 = "d_s19_flame_stand_arrive_m",
+        /// S19 (was `SAME_SPOT_M`): an order already given is not repeated while its spot is
+        /// this close to the wanted one (m).
+        same_spot_m: 0..=100 = "d_s19_flame_same_spot_m",
+        /// S19 (was `WALK_PROGRESS_DM`): a walk makes progress when the walker comes this much
+        /// nearer (dm).
+        walk_progress_dm: 0..=1000 = "d_s19_flame_walk_progress_dm",
     }
+}
+
+s19_defaults! {
+    d_s19_flame_target_clear_m = 6,
+    d_s19_flame_bunker_manned_m = 4,
+    d_s19_flame_failed_near_m = 8,
+    d_s19_flame_stage_arrive_m = 6,
+    d_s19_flame_stand_arrive_m = 3,
+    d_s19_flame_same_spot_m = 2,
+    d_s19_flame_walk_progress_dm = 10,
 }
 
 fn d_af_memory_s() -> u32 {
@@ -3734,6 +4178,13 @@ impl Default for AiFlameTuning {
             burn_min_s: 10,
             clear_max_s: 300,
             stand_trench_m: 2,
+            target_clear_m: d_s19_flame_target_clear_m(),
+            bunker_manned_m: d_s19_flame_bunker_manned_m(),
+            failed_near_m: d_s19_flame_failed_near_m(),
+            stage_arrive_m: d_s19_flame_stage_arrive_m(),
+            stand_arrive_m: d_s19_flame_stand_arrive_m(),
+            same_spot_m: d_s19_flame_same_spot_m(),
+            walk_progress_dm: d_s19_flame_walk_progress_dm(),
         }
     }
 }
@@ -3846,7 +4297,17 @@ tuning_table! {
         stall_s: 1..=3600 = "d_ar_stall_s",
         /// L3: a failed pairing is not tried again for this long (s).
         recheck_s: 1..=3600 = "d_ar_recheck_s",
+        /// S19 (was `ARRIVE_M`): a tank this close to its habit's goal, idle, has arrived (m).
+        arrive_m: 1..=1000 = "d_s19_riders_arrive_m",
+        /// S19 (was `DROP_WAIT_S`): a drop whose deck is not empty this long after every slot's
+        /// exit time is a stall (s).
+        drop_wait_s: 0..=3600 = "d_s19_riders_drop_wait_s",
     }
+}
+
+s19_defaults! {
+    d_s19_riders_arrive_m = 20,
+    d_s19_riders_drop_wait_s = 5,
 }
 
 fn d_ar_squads_max() -> u32 {
@@ -3879,6 +4340,8 @@ impl Default for AiRidersTuning {
             job_max_s: 240,
             stall_s: 45,
             recheck_s: 60,
+            arrive_m: d_s19_riders_arrive_m(),
+            drop_wait_s: d_s19_riders_drop_wait_s(),
         }
     }
 }
@@ -4171,6 +4634,23 @@ pub(crate) fn check_tuning(out: &mut Vec<Issue>, prefix: &str, t: TuningRefs) {
     t.ai_supply.check(&p("ai.supply"), out);
     t.ai_transport.check(&p("ai.transport"), out);
     t.ai_recon.check(&p("ai.recon"), out);
+    // S19: a recon car stopped at its cleared spot (within
+    // `overwatch_at_spot_m` of it) is still out of the threat's reach.
+    if t.ai_recon.clear_slack_m <= t.ai_armour.overwatch_at_spot_m {
+        out.push(
+            Issue::new(
+                format!("{prefix}ai.recon.clear_slack_m"),
+                format!(
+                    "must exceed ai.armour.overwatch_at_spot_m ({} <= {})",
+                    t.ai_recon.clear_slack_m, t.ai_armour.overwatch_at_spot_m
+                ),
+            )
+            .with_hint(format!(
+                "[ai.recon] clear_slack_m = {}",
+                t.ai_armour.overwatch_at_spot_m + 1
+            )),
+        );
+    }
     t.ai_truck.check(&p("ai.truck"), out);
     t.ai_guns.check(&p("ai.guns"), out);
     t.ai_fort.check(&p("ai.fort"), out);

@@ -501,7 +501,12 @@ const SAVE_MAGIC: [u8; 8] = *b"FLSIM\0\0\0";
 /// saved; S18 `PlayerState::{handed, handed_to}`, the H1 hand-over, `[teams]
 /// handover, handover_pop, ping_gap_s`). On the S16-S18 branch alone these
 /// were 33, 34 and 35.
-const SAVE_VERSION: u32 = 35;
+/// 36: S19, 87 AI keys in the setup (former sim constants, defaults
+/// unchanged): `[ai.fort]` 18, `[ai.obstacles]` 23, `[ai.armour]` 7,
+/// `[ai.recon]` 4, `[ai.guns]` 5, `[ai.transport]` 2, `[ai.truck]` 7,
+/// `[ai.mortar]` 4, `[ai.arty]` 2, `[ai.flame]` 7, `[ai.medic]` 4,
+/// `[ai.riders]` 2, `[ai.supply]` 2; no state field.
+const SAVE_VERSION: u32 = 36;
 
 #[derive(Serialize)]
 struct SaveRef<'a> {
@@ -3202,6 +3207,15 @@ mod s17_tests;
 #[cfg(test)]
 #[path = "s18_tests.rs"]
 mod s18_tests;
+#[cfg(test)]
+#[path = "s19_fire_tests.rs"]
+mod s19_fire_tests;
+#[cfg(test)]
+#[path = "s19_vehicles_tests.rs"]
+mod s19_vehicles_tests;
+#[cfg(test)]
+#[path = "s19_works_tests.rs"]
+mod s19_works_tests;
 #[cfg(test)]
 #[path = "s8b_tests.rs"]
 mod s8b_tests;

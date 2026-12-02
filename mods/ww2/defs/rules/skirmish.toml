@@ -1071,6 +1071,14 @@ heavy_overwatch = 1          # switch H2: ai_overwatch vehicles join the TD/AG o
 push_limit = 1               # switch H3: the push limit extends the rearm trip
 push_without_supply_m = 300  # H3: this far from the nearest rearm source (m; vehicles.md 7.5) ...
 tank_reserve_rounds = 10     # H3: ... with at most this many main-gun rounds: go back
+# S19 (docs/slices/S19-ai-tunables.md 2.1): former AI constants, restated at their defaults.
+enemy_eye_mm = 1500          # height of an enemy soldier's eye above the ground: the sight lines of the AI's cover and threat checks aim here (mm) [0..=3000]
+crew_wait_m = 30             # a crew squad within this of its own abandoned vehicle waits there while men are still getting out (m) [0..=2000]
+open_top_backoff_m = 40      # an open-topped vehicle backs off this far from the infantry (m) [0..=2000]
+overwatch_at_spot_m = 6      # an overwatch or recon vehicle is at its spot within this (m) [1..=100]
+overwatch_on_track_m = 5     # a move order within this of the spot needs no new order (m) [0..=100]
+overwatch_give_up_s = 20     # a vehicle idle short of its spot this long after the spot was chosen takes where it stands as the spot (s): the spot was on ground it cannot reach, and re-sending it there only re-runs a failed path search [0..=3600]
+enemy_side_m = 150           # the threat on the enemy side of a point with no known vehicle (m) [0..=2000]
 
 # The AI's fire-and-move, AT-team hunts and satchel hunts (S3b,
 # docs/slices/S3b-balance.md B3-B5). Starting values for the Tune stage.
@@ -1239,6 +1247,11 @@ spot_hold_s = 30             # s: a spotter with no new target stays this long b
 map_fire_min_pct = 60        # %: map fire only while the mortar holds more than this share of its bombs
 map_fire_min_score = 40      # and only at a target scoring at least this (still men*10 + moving men*5 + men in trenches*20)
 map_fire_max_miss_m = 20     # S6b: m: and only where the map start error at that range (max(8 % of range, 27 m) here) is at most this: 20 m -> no AI map fire on these tables (AI map bombs landed ~36 m off and killed almost nothing; S6b-mortar-ai.md); a player can still order it
+# S19 (docs/slices/S19-ai-tunables.md 2.1): former AI constants, restated at their defaults.
+min_bombs = 2                # a squad holding fewer bombs orders no mission: the man with the last one may fall before the order applies (the sim would refuse it) [1..=50]
+spot_clear_m = 50            # a spotter spot within this of a spotted enemy is passed over (m) [0..=2000]
+still_ms = 3000              # an enemy soldier standing still this long is scored as a fixed target (ms; in ticks `still_ms * hz / 1000`: 90 at 30 Hz) [0..=60000]
+spot_arrived_m = 5           # a spotter within this of his spot has arrived (m) [1..=100]
 
 # Where a bought squad spawns (S3b, owner 2026-11-01: a call-in spawns at
 # once in the base, no queue and no delivery time).
@@ -1369,6 +1382,9 @@ shell_mp_max_pct = 25        # %: at most this share of income goes on crates
 hq_after_s = 60              # s: the AI buys its HQ squad after this
 dry_walk_s = 120             # s: a dry mortar with no run walks to the HQ or base
 mortars_per_bearers = 2      # S6b: one bearer squad per this many own mortar squads (rounded up, at least one; 0: one squad as in S6). Tubes sat near dry (~2 bombs) a quarter of the time with one squad running crates (S6b-mortar-ai.md)
+# S19 (docs/slices/S19-ai-tunables.md 2.1): former AI constants, restated at their defaults.
+hq_ring_m = 20               # candidate HQ spots lie this far around the first (m) [0..=500]
+tank_side_m = 4              # a crate for a tank is set down this far from its centre, toward the bearers (m): past the hull's half width and avoidance pad [0..=100]
 
 # S8a (docs/slices/S8a-halftracks.md 7): how the AI uses its half-tracks.
 # Load a squad at the base, ride toward its objective, get off out of sight
@@ -1394,6 +1410,9 @@ drop_short_m = 30            # m: S8b: the ride ends this far short of the point
 unload_rolling = 1           # S8b: 1: the unload is ordered on arrival, while it still rolls; 0: once stopped
 counted_ride_m = 120         # m: S8b: a ride this long counts as "transported" (report only: the S8a value, kept while min_ride_m picks longer rides)
 ride_lock_s = 60             # s: S8b: after getting off a squad keeps going to the point it rode for, unless enemies are near
+# S19 (docs/slices/S19-ai-tunables.md 2.1): former AI constants, restated at their defaults.
+meet_repath_m = 25           # a meeting spot that moved this far gets a new move order (m) [0..=2000]
+rider_eye_mm = 1800          # eye height of the riders' sight lines (the rim) (mm) [0..=3000]
 
 # S8b (docs/slices/S8b-trucks-recon.md 9): armoured cars scout ahead of the
 # infantry on their own share of the income, so they never take a tank's buy.
@@ -1404,6 +1423,11 @@ income_max_pct = 12          # %: all its cars cost at most this share of the in
 view_back_m = 200            # m: it observes from this far short of the point the infantry goes for
 at_threat_m = 200            # m: a known AT team, tank or tank destroyer this close makes it back off ...
 backoff_m = 60               # m: ... this far per order
+# S19 (docs/slices/S19-ai-tunables.md 2.1): former AI constants, restated at their defaults.
+backoff_gap_s = 10           # a recon car orders no second back-off within this (s): one it cannot drive ends idle at once, and re-sending it only re-runs a path search [0..=3600]
+clear_slack_m = 12           # a recon car's spot is clear this far outside `at_threat_m` (m); more than `[ai.armour] overwatch_at_spot_m`, so a car stopped at it is not in reach of the threat [0..=2000]
+clear_step_m = 20            # a spot in a threat's reach moves toward the own base in steps of this (m)  [1..=500]
+clear_steps = 16             # ... at most this many times [1..=64]
 
 # S8b: supply trucks, on their own share of the income.
 [ai.truck]
@@ -1421,6 +1445,14 @@ arrive_m = 15                # m: a move that ends farther than this from its go
 max_fails = 2                # ... and after this many it takes where it stands (no move loops, S7 tick fix)
 repath_s = 8                 # s: no job sends the same move again within this
 refusal_memory = 1           # switch (S10b-ai F8, L5): a truck's give-up is remembered and not ordered again
+# S19 (docs/slices/S19-ai-tunables.md 2.1): former AI constants, restated at their defaults.
+settle_m = 40                # a follow spot this close to the last move needs no new order (m) [0..=2000]
+ring_m = 25                  # candidates around a follow spot lie this far off (m)  [0..=500]
+ring_n = 8                   # ... and there are this many [1..=32]
+flee_step_m = 60             # a fleeing truck goes this far per order (m) [1..=2000]
+crate_near_m = 12            # a crate lying this close to a client means it needs no other (m) [0..=2000]
+job_max_s = 180              # a job serves or drops at most this long (s) [1..=3600]
+eye_mm = 2000                # eye height of a truck's sight lines (mm) [0..=5000]
 
 # S9: AT guns (docs/slices/S9-at-guns.md 12). Each card carries gun, crew and tow.
 [ai.guns]
@@ -1456,6 +1488,12 @@ recrew_m = 100               # m: idle infantry this close serves a neutral gun 
 recrew_gap_s = 60            # s: one such order per gun within this
 resite_idle_s = 120          # s: a gun with no vehicle target or armour in reach this long packs and tows to a held point with armour (0: never; S9 review)
 resite_max = 3               # moves one gun makes in a match
+# S19 (docs/slices/S19-ai-tunables.md 2.1): former AI constants, restated at their defaults.
+eye_mm = 1200                # eye height of a gun site's sight lines (mm)  [0..=3000]
+low_eye_mm = 450             # ... and of the low line that decides hull-down (mm; at most `eye_mm`) [0..=3000]
+back_off_m = 60              # a site given up for contact moves this far toward the base (m) [0..=2000]
+recrew_clear_m = 40          # a neutral gun with an enemy this close is left alone (m) [0..=2000]
+pit_half_m = 2               # half the length of a gun pit's line (m) [1..=20]
 
 # S10a-ai: fortification AI (docs/slices/S10a-ai.md 3.7). Starting values;
 # the four switches (1 on, 0 off) are the ablations of spec 9.
@@ -1502,6 +1540,25 @@ breach_cards_max = 1         # urgent breach buys alive at once
 hold_max = 2                 # B1-4: at most this many points hold a builder for their work (fix F15 assign bonus; inside builders_max)
 build_after_s = 0            # s, B1-5: no fort hold or new fort job (works, wire, S10b fields/obstacles) before this match time; 0 = off
 build_min_squads = 0         # B1-5: ... nor while fewer foot squads (not crews, no vehicle) live; 0 = off; running jobs go on
+# S19 (docs/slices/S19-ai-tunables.md 2.1): former AI constants, restated at their defaults.
+load_tries = 2               # loads a builder job asks for before it goes with what it has [0..=8]
+site_near_m = 6              # a nest, dugout or wall "exists" near its site within this (m) [0..=100]
+facing_m = 10                # a point work's facing point lies this far toward the enemy (m) [1..=500]
+gun_wall_len_m = 4           # the sandbag wall at a gun is this long (m; two 2 m segments) [1..=100]
+wire_retry_m = 25            # the wire's fallback distance when the first line is refused (m) [0..=500]
+run_drive_s = 180            # a truck run gives up this long after its start beyond `material_wait_s` (the drive there, s) [0..=3600]
+work_refused_s = 300         # fix F4/F17: a refused work is remembered this long: its job stays parked, its squad free, and the point does not want that work meanwhile (s) [0..=3600]
+dugouts_max = 2              # fix F5 (spec 3.3 "2 per player"): most dugouts one AI keeps [0..=8]
+watch_stall_x = 3            # fix F13: a watched work whose step (a line: its segment) has not moved for this many times the step's time at the squad's strength  [1..=20]
+watch_slack_s = 60           # ... plus this ends its job (s; pinned men or men off their spots add no work) [0..=3600]
+watch_near_m = 12            # fix F13: a builder whose leader is farther than this from the site is still on its way, not stalled (m) [0..=2000]
+shelter_step_mm = 250        # the step between the shelter spots of one dugout (mm) [50..=5000]
+wire_eye_mm = 1500           # eye height of the breach's wire sight line (mm)  [0..=3000]
+wire_mark_mm = 500           # ... and the height it aims at on the wire (mm) [0..=3000]
+stage_arrive_m = 10          # the breach squad is at its stage spot this close (m) [1..=100]
+smoke_slack_m = 3            # stage D (owner "fix smoke"): a breach squad that throws its own smoke stages this much inside its throw reach (m; men stand around the leader)  [0..=100]
+smoke_arrive_m = 3           # ... and is at that stage spot this close (m) [1..=100]
+charge_near_m = 6            # a laid charge counts for the crossing this close (m) [0..=100]
 
 # S10b-ai: the AI lays mines, builds obstacles and the bunker, sweeps and
 # demolishes (docs/slices/S10b-ai.md 2). Starting values; the six switches
@@ -1561,6 +1618,30 @@ belt_gap_m = 10              # m (C4): ... this far beyond the AT field, on the 
 belt_detour_pct = 130        # % (C5): the own route round a belt is at most this share of the route without it; 0 = rule off
 builder_cards_min = 2        # C3: with fewer living builder squads the next buy is a builder card; 0 = off (orchestrator 2026-11-16: 2, owner S10c-2 proposed (B))
 mine_assign_reach_m = 450    # m (C2): mine_assign pulls a free builder only within this of the site (sweeps keep sweep_reach_m; fix pass 3: 450 of 450/600/800, none kept US losses <= 0.65)
+# S19 (docs/slices/S19-ai-tunables.md 2.1): former AI constants, restated at their defaults.
+barrier_len_m = 20           # S10b-ai R5: the log barrier before a gun is at most this long (m) [1..=500]
+bunker_near_m = 40           # S10b-ai R5: a built bunker anchors its point's hedgehog row within this of the point (m) [0..=2000]
+own_blocked_m = 8            # S10b-ai `own_blocked`: an own blocking piece this near a failed own vehicle blocks it (m; spec 3 item 3) [0..=100]
+site_taken_m = 2             # S10b-ai (spec 5): another work this near an S10b job's site takes it (m) [0..=100]
+front_at_site_m = 20         # S10c-ai F5: a front builder whose leader is this near its site is "at the site": its own threat radius is then `front_site_threat_m` (m) [0..=2000]
+front_laid_m = 1             # S10c-ai F6: a mine (wire section) of a front line counts as laid when an own one of the blueprint is this near its site (m) [0..=100]
+refused_keep_min_s = 300     # a refusal is kept at least this long (s; spec 3: the larger of `refused_s` and this) [0..=3600]
+sweep_short_m = 10           # a swept lane starts this far short of the first suspect or mine (m) [0..=500]
+sweep_hold_m = 10            # attackers hold this far short of the lane start (m) [0..=500]
+sweep_arrive_m = 8           # go: the sweeper's leader this close to the lane start sends the order (m) [1..=100]
+sweep_strong_pct = 60        # a sweeper below this strength ends its job (%) [0..=100]
+file_past_m = 5              # single file: a man walks this far beyond the lane end (m)  [0..=100]
+file_done_m = 2              # ... and counts as past it this far beyond the end (m; at most `file_past_m`) [0..=100]
+file_gap_m = 3               # the next man enters once the one before is this far into the lane; the queue behind the start keeps this spacing (m) [1..=100]
+file_near_m = 30             # a squad files once a man is this close to the lane start (m; the attackers hold `sweep_hold_m` short of it) [0..=2000]
+file_in_m = 2                # a man this far short of the lane start counts as in it (m) [0..=100]
+sweep_stall_x = 3            # sweep L2: a phase's stall time is this many nominal steps  [1..=20]
+sweep_stall_slack_s = 60     # ... plus this (s) [0..=3600]
+demolish_stand_m = 4         # demolition: the squad walks to this far short of the piece, on the vehicle's side (m) [0..=100]
+demolish_arrive_m = 8        # go: the squad's leader this close to its stand point sends the order (m) [1..=100]
+demolish_there_m = 10        # a vehicle standing this close to its goal has reached it (m) [1..=100]
+demolish_stall_x = 3         # demolition L2: a phase's stall time is this many nominal steps  [1..=20]
+demolish_stall_slack_s = 60  # ... plus this (s) [0..=3600]
 
 # S11a1: the artillery AI (docs/slices/S11a1.md 2, rules A1-A6, P1-P3): one
 # infantry gun and one observer team a side, observed missions inside a
@@ -1605,6 +1686,9 @@ how_reserve_mp = 300         # H1: manpower that stays after the howitzer buy (p
 light = 0                    # L1 switch: cards tagged light_mortar join the mortar slot of the buy mix (0..1); 0: the AI buys none, a human can (S11b-14: Germany 11/40 with it on)
 # B3 code (docs/slices/B3-log.md): direct fire inside the shell budget; 0 = as before. B3 run 2 applies 1 (B3-run-2.md).
 direct_in_budget = 1         # switch (0..1): over shell_mp_max_pct an AI gun holds direct fire beyond [vehicles.guns] self_defence_m (struck, or enemy armour known within [ai.guns] engage_still_m: no hold)
+# S19 (docs/slices/S19-ai-tunables.md 2.1): former AI constants, restated at their defaults.
+fo_clear_m = 80              # a known enemy this close to an observer team clears its post (m) [0..=2000]
+fo_arrived_m = 10            # an observer team whose leader is this close to its post has arrived (m) [1..=100]
 
 # S5b: mortar fire missions (docs/modding/fire-missions.md; design
 # artillery-on-map.md §4.1 fire modes, §4.8 flight time). A mission is fired
@@ -1788,6 +1872,11 @@ min_inf_squads = 4           # A1: only while this many infantry squads live
 front_m = 60                 # A3: a field team follows this far behind the lead squad (m; IS 7.3)
 enemy_clear_m = 40           # A3: no spotted enemy this close to the downed man (m; IS 7.3)
 reinforce_below_pct = 60     # A5: reinforce a squad under this share of its card size
+# S19 (docs/slices/S19-ai-tunables.md 2.1): former AI constants, restated at their defaults.
+stall_s = 120                # a job (a walk, a wait, a tend) with no new phase for this long is dropped (s; plan 5 liveness) [1..=3600]
+carry_clear_m = 30           # A3: a stabilised man is carried only with no other own unstabilised downed man this close to him (m) [0..=2000]
+field_reach_m = 100          # A3: a field team looks for downed men this far from its leader (m) [0..=2000]
+follow_slack_m = 20          # A3: a following team is re-ordered when its leader is farther than this from its spot (m) [0..=2000]
 
 # S13 rule O1 (docs/slices/S13-heavy-wave.md 3): obliquity by plate-to-calibre ratio, only for
 # rounds with a `slope_class` (none before S13a Build B: the cosine law everywhere). The impact
@@ -1926,6 +2015,14 @@ memory_s = 60                # A1, A3, A4: an enemy seen in a dug cell is rememb
 burn_min_s = 10              # A1: Burn runs at least this long before the "nobody left" test (0..=600 s; S14 Fix 2)
 clear_max_s = 300            # A4: an AI clear running this long is ended (1..=3600 s; S14 Fix 4)
 stand_trench_m = 2           # A1: the flame man burns a trench target from this far, its lip (1..=1000 m; S14 Fix 2; stand_m is a bunker's)
+# S19 (docs/slices/S19-ai-tunables.md 2.1): former AI constants, restated at their defaults.
+target_clear_m = 6           # spec 7: the burn ends with no known enemy this close to the target (m) [0..=1000]
+bunker_manned_m = 4          # a known enemy this close to a bunker's centre mans it (m) [0..=1000]
+failed_near_m = 8            # a target this close to a failed one is the same target (m; L3) [0..=1000]
+stage_arrive_m = 6           # the squad is at its stage spot this close (m)  [1..=100]
+stand_arrive_m = 3           # ... and the flame man at his stand spot this close (m) [1..=100]
+same_spot_m = 2              # an order already given is not repeated while its spot is this close to the wanted one (m) [0..=100]
+walk_progress_dm = 10        # a walk makes progress when the walker comes this much nearer (dm) [0..=1000]
 
 # S15 USSR (docs/slices/S15-ussr.md 2, 4): who may be picked and who fights whom. Germany against the
 # USA stays the default everywhere; ww2:ussr appended to both lists in S15-ai (Germany-USSR: the East).
@@ -1962,3 +2059,6 @@ drop_m = 150                 # A1: the riders get off this far short of the poin
 job_max_s = 240              # L1: a job ends after this long (1..=3600 s)
 stall_s = 45                 # L2: or with no progress this long (1..=3600 s)
 recheck_s = 60               # L3: a failed pairing waits this long (1..=3600 s)
+# S19 (docs/slices/S19-ai-tunables.md 2.1): former AI constants, restated at their defaults.
+arrive_m = 20                # a tank this close to its habit's goal, idle, has arrived (m) [1..=1000]
+drop_wait_s = 5              # a drop whose deck is not empty this long after every slot's exit time is a stall (s) [0..=3600]
