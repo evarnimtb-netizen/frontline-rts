@@ -13,12 +13,12 @@
 # (line numbers may move). A new raw owner comparison or sight read makes the
 # step fail until it is classed in the table.
 #
-# Test files (`*_tests.rs`, `scenarios.rs`) and inline `#[cfg(test)] mod
+# Test files (`*_tests.rs`, `tests.rs` child modules, `scenarios.rs`) and inline `#[cfg(test)] mod
 # tests { .. }` blocks at the end of a file are left out. The patterns are textual: a
 # comparison written another way is not listed.
 set -u
 cd "$(dirname "$0")/../crates/sim/src"
-files=$(ls ./*.rs ai/*.rs | grep -v '_tests\.rs$' | grep -v '^./scenarios\.rs$')
+files=$(find . -name '*.rs' | LC_ALL=C sort | grep -v '_tests\.rs$' | grep -v '/tests\.rs$' | grep -v '^\./scenarios\.rs$')
 owner_re='(owner|player|\bme\b|\bp\b)[^;]*[!=]= |[!=]= [^;]*(owner|player|\bme\b)'
 sight_re='seen_by'
 list() { # PATTERN
