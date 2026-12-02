@@ -143,8 +143,8 @@ wire and points, `ai/sweep.rs`, `ai/obstacles.rs`, `ai/supply.rs`, `ai/medic.rs`
 | `transport.rs:806` | Own | `\|\| ents.owner[i] != ents.owner[id.index()]` |
 | `unit.rs:241` | Own | `&& ents.owner[i] == p` |
 | `unit.rs:261` | Own | `(i < ents.len() && ents.kind[i] == EntityKind::Vehicle && ents.owner[i] == p)` |
-| `vehicle.rs:2206` | Own | `&& ents.owner[id.index()] == player` |
-| `vehicle.rs:3044` | Hostile (teams) | `if c.teams.hostile_id(owner, c.ents.owner[si]) \|\| c.ents.kind[si] != EntityKind::Sold...` |
+| `vehicle/follow.rs:654` | Hostile (teams) | `if c.teams.hostile_id(owner, c.ents.owner[si]) \|\| c.ents.kind[si] != EntityKind::Sold...` |
+| `vehicle/upkeep.rs:15` | Own | `&& ents.owner[id.index()] == player` |
 | `world.rs:209` | Own / validation | `if self.players == 0 {` |
 | `world.rs:844` | Own / validation | `.any(\|(o, k)\| *k != EntityKind::Vacant && o.0 >= max_owner)` |
 | `world.rs:2866` | Own / validation | `self.state.entities.is_alive(unit) && self.state.entities.owner[unit.index()] == player` |
@@ -322,7 +322,7 @@ wire and points, `ai/sweep.rs`, `ai/obstacles.rs`, `ai/supply.rs`, `ai/medic.rs`
 | `spotting.rs:231` | Own bit (spotting writes / reads its own bit) | `if seen != (c.seen_by & (1 << p.0) != 0) {` |
 | `spotting.rs:291` | Own bit (spotting writes / reads its own bit) | `if seen != (c.seen_by & (1 << p.0) != 0) {` |
 | `squad.rs:293` | Sees (teams) | `teams.enemy_seen(owner, ents.owner[i].0, ents.combat[i].seen_by)` |
-| `vehicle.rs:2436` | Own bit (spotting writes / reads its own bit) | `ents.combat[i].seen_by = ((1u32 << self.players.len()) - 1) as u16;` |
+| `vehicle/upkeep.rs:245` | Own bit (spotting writes / reads its own bit) | `ents.combat[i].seen_by = ((1u32 << self.players.len()) - 1) as u16;` |
 | `world.rs:1088` | Own bit (spotting writes / reads its own bit) | `c.seen_by \|= 1 << p;` |
 | `world.rs:1090` | Own bit (spotting writes / reads its own bit) | `c.seen_by &= !(1u16 << p);` |
 | `ai.rs:2400` | Own+ally (teams) (S17b A3: ally squads at a point) | `.filter(\|sq\| sq.owner != self.me && g.teams.allied(self.me.0, sq.owner.0))` |
