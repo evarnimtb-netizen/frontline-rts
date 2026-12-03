@@ -17,8 +17,8 @@ use serde_json::json;
 const SAMPLE_S: u64 = 5;
 /// Gun-to-vehicle pairs are listed inside this range (m).
 const PAIR_M: f64 = 600.0;
-/// Eye heights of the pair's sight line (mm), as in `ai/guns.rs`.
-const GUN_EYE_MM: i32 = 1200;
+/// Eye height of the target end of the pair's sight line (mm); the gun's
+/// end is the match's `ai.guns.eye_mm`, as the AI's gun sites use.
 const TARGET_EYE_MM: i32 = 1500;
 
 pub struct GunTrace {
@@ -114,6 +114,7 @@ impl GunTrace {
             .collect();
         let ents = w.entities();
         let ter = w.terrain();
+        let gun_eye = Fx::from_milli(s.rules.ai.guns.eye_mm as i32);
         let mut pairs = Vec::new();
         for gun in snap
             .vehicles
@@ -136,7 +137,7 @@ impl GunTrace {
                 let a = ents.transform()[SimId(gun.id).index()].pos;
                 let b = ents.transform()[SimId(v.id).index()].pos;
                 let los = ter.line_of_sight(
-                    a.xy().extend(a.z + Fx::from_milli(GUN_EYE_MM)),
+                    a.xy().extend(a.z + gun_eye),
                     b.xy().extend(b.z + Fx::from_milli(TARGET_EYE_MM)),
                 );
                 let mut off = dy.atan2(dx) - gun.yaw as f64;

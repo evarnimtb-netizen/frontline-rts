@@ -32,7 +32,7 @@ use frontline_content::setup::{StockKind, SupplyKind};
 use frontline_content::vehicle::VehicleSetup;
 use serde::{Deserialize, Serialize};
 
-use super::{AiKind, ENEMY_EYE_MM, JobKind, Known, KnownVehicle, MyTank, sq_m, within_m};
+use super::{AiKind, JobKind, Known, KnownVehicle, MyTank, sq_m, within_m};
 use crate::command::CommandKind;
 use crate::ecs::{EntityKind, SimId};
 use crate::fx::{Fx, FxVec2, FxVec3};
@@ -41,22 +41,13 @@ use crate::vehicle::VehicleState;
 
 /// Most truck jobs one AI keeps.
 pub const MAX_TRUCKS: usize = 8;
-/// A follow spot this close to the last move needs no new order (m).
-const SETTLE_M: i32 = 40;
-/// Candidates around a follow spot lie this far off (m).
-const RING_M: i32 = 25;
-/// Candidates around a follow spot.
-const RING_N: i32 = 8;
-/// Fleeing trucks go this far per order (m).
-const FLEE_STEP_M: i32 = 60;
-/// A crate lying this close to a client means it needs no other (m).
-const CRATE_NEAR_M: i32 = 12;
-/// A job serves or drops at most this long (s).
-const JOB_MAX_S: u64 = 180;
+// S19: the settle distance, the follow ring, the flee step, the crate
+// clearance, the job limit and the truck's eye height are `[ai.truck]`
+// keys (`settle_m`, `ring_m`, `ring_n`, `flee_step_m`, `crate_near_m`,
+// `job_max_s`, `eye_mm`); the enemy's eye height is
+// `ai.armour.enemy_eye_mm`.
 /// Goals one job remembers giving up on.
 pub const GAVE_UP_GOALS: usize = 4;
-/// Eye heights of the sight lines (mm): an enemy's and a truck's.
-const TRUCK_MM: i32 = 2000;
 
 /// A truck job's phase.
 #[derive(Copy, Clone, PartialEq, Eq, Debug, Default, Serialize, Deserialize)]
@@ -95,12 +86,13 @@ impl AiTruck {
         self.gave_up[0] = Some(at);
     }
 
-    /// Whether `at` lies near a goal given up on.
-    fn gave_up_on(&self, at: FxVec2) -> bool {
+    /// Whether `at` lies within `settle_m` (`ai.truck.settle_m`) of a goal
+    /// given up on.
+    fn gave_up_on(&self, at: FxVec2, settle_m: i32) -> bool {
         self.gave_up
             .iter()
             .flatten()
-            .any(|&p| within_m(p, at, SETTLE_M))
+            .any(|&p| within_m(p, at, settle_m))
     }
 }
 
@@ -231,7 +223,7 @@ impl super::Planner<'_> {
     /// a 300 s window let the F8 scene re-order the HQ 326 s after its
     /// refusal). `refused_s` 0 still turns the check off (`loose`).
     fn truck_refused(&self, job: &AiTruck, at: FxVec2) -> bool {
-        if job.gave_up_on(at) {
+        if job.gave_up_on(at, self.g.setup.rules.ai.truck.settle_m as i32) {
             return true;
         }
         let s = &self.g.setup;
@@ -337,8 +329,10 @@ impl super::Planner<'_> {
                 let away = (t.pos - p).normalize_or_zero() + (base - t.pos).normalize_or_zero();
                 let goal = self
                     .terrain
-                    .clamp(t.pos + away.normalize_or_zero() * Fx::from_int(FLEE_STEP_M));
-                if idle || (goal - job.moved_to).length_sq_raw() > sq_m(Fx::from_int(SETTLE_M)) {
+                    .clamp(t.pos + away.normalize_or_zero() * Fx::from_int(a.flee_step_m as i32));
+                if idle
+                    || (goal - job.moved_to).length_sq_raw() > sq_m(Fx::from_int(a.settle_m as i32))
+                {
                     self.truck_drive(t, job, goal);
                 }
                 return;
@@ -419,7 +413,8 @@ impl super::Planner<'_> {
                 }
                 if let Some(spot) = self.follow_spot(t, known, kv)
                     && !self.truck_refused(job, spot)
-                    && ((spot - job.moved_to).length_sq_raw() > sq_m(Fx::from_int(SETTLE_M))
+                    && ((spot - job.moved_to).length_sq_raw()
+                        > sq_m(Fx::from_int(a.settle_m as i32))
                         || (idle
                             && (t.pos - spot).length_sq_raw()
                                 > sq_m(Fx::from_int(a.arrive_m as i32))))
@@ -448,7 +443,7 @@ impl super::Planner<'_> {
                 let gained = rounds_of(cs) > job.rounds;
                 // A service still giving rounds runs on past the limit, and
                 // a truck in reach has no move to fail.
-                let late = tick >= job.since + JOB_MAX_S * hz && !(in_reach && gained);
+                let late = tick >= job.since + a.job_max_s as u64 * hz && !(in_reach && gained);
                 let failed = !in_reach && self.truck_failed(t, job, idle);
                 if self.rearmed(cs, cv) || dry || late || failed {
                     if (late || failed) && !gained {
@@ -464,7 +459,9 @@ impl super::Planner<'_> {
                 if !in_reach {
                     let side = (t.pos - at).normalize_or_zero() * (radius - Fx::from_int(5));
                     let goal = self.terrain.clamp(at + side);
-                    if idle || (goal - job.moved_to).length_sq_raw() > sq_m(Fx::from_int(SETTLE_M))
+                    if idle
+                        || (goal - job.moved_to).length_sq_raw()
+                            > sq_m(Fx::from_int(a.settle_m as i32))
                     {
                         self.truck_drive(t, job, goal);
                     }
@@ -473,7 +470,7 @@ impl super::Planner<'_> {
                 }
             }
             TruckPhase::Drop => {
-                let late = tick >= job.since + JOB_MAX_S * hz;
+                let late = tick >= job.since + a.job_max_s as u64 * hz;
                 let goal = job.moved_to;
                 let reach = s.rules.supply.as_ref().map_or(0, |sp| sp.drop_reach_m) + a.arrive_m;
                 if vs.drop.is_none() && tick >= job.since + hz {
@@ -645,7 +642,7 @@ impl super::Planner<'_> {
             g.supply6.crates.values().any(|c| {
                 c.owner == me
                     && s.stocks[c.def as usize].supply == Some(kind)
-                    && within_m(c.pos, at, CRATE_NEAR_M)
+                    && within_m(c.pos, at, s.rules.ai.truck.crate_near_m as i32)
             })
         };
         let far_enough =
@@ -775,8 +772,9 @@ impl super::Planner<'_> {
         let at = self
             .terrain
             .clamp(centre + back * Fx::from_int(a.follow_m.min(30_000) as i32));
-        let r = Fx::from_int(RING_M);
-        let turn = Fx::PI.mul_int(2).div_int(RING_N);
+        let r = Fx::from_int(a.ring_m as i32);
+        let ring_n = a.ring_n as i32;
+        let turn = Fx::PI.mul_int(2).div_int(ring_n);
         let mut near: Vec<(u64, SimId, FxVec2)> = known
             .iter()
             .map(|k| (k.pos, k.id))
@@ -785,17 +783,18 @@ impl super::Planner<'_> {
             .collect();
         near.sort_unstable_by_key(|(d, id, _)| (*d, *id));
         near.truncate(a.los_rays as usize);
+        let eye = s.rules.ai.armour.enemy_eye_mm as i32;
         let seen = |p: FxVec2| {
-            let to: FxVec3 = p.extend(self.terrain.height_at(p) + Fx::from_milli(TRUCK_MM));
+            let to: FxVec3 = p.extend(self.terrain.height_at(p) + Fx::from_milli(a.eye_mm as i32));
             near.iter().any(|&(_, _, e)| {
-                let from = e.extend(self.terrain.height_at(e) + Fx::from_milli(ENEMY_EYE_MM));
+                let from = e.extend(self.terrain.height_at(e) + Fx::from_milli(eye));
                 self.terrain.line_of_sight(from, to)
             })
         };
         if !seen(at) {
             return Some(at);
         }
-        for k in 0..RING_N {
+        for k in 0..ring_n {
             let (sn, cs) = turn.mul_int(k).sin_cos();
             let p = self.terrain.clamp(at + FxVec2::new(cs, sn) * r);
             if !seen(p) {
@@ -804,16 +803,20 @@ impl super::Planner<'_> {
         }
         // Every candidate is seen: back toward the base.
         let _ = t;
-        Some(self.terrain.clamp(at + back * Fx::from_int(2 * RING_M)))
+        Some(
+            self.terrain
+                .clamp(at + back * Fx::from_int(2 * a.ring_m as i32)),
+        )
     }
 
     /// Whether a truck is coming to or serving vehicle `id`.
     pub(super) fn truck_coming(&self, id: SimId) -> bool {
         let hz = self.g.setup.tick_hz.max(1) as u64;
+        let job_max_s = self.g.setup.rules.ai.truck.job_max_s as u64;
         self.ai
             .trucks
             .values()
-            .any(|j| j.client == Some(id) && self.tick < j.since + JOB_MAX_S * hz)
+            .any(|j| j.client == Some(id) && self.tick < j.since + job_max_s * hz)
     }
 
     /// Own trucks with shells for ten rounds of `round_g`: squared distance

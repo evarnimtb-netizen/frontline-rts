@@ -27,7 +27,7 @@
 //!   at least `relocate_m` from the old one. An anchor that moved more than
 //!   `relocate_m` picks a new spot too.
 //! * **Open top.** An open-topped vehicle with known enemy infantry within
-//!   `open_top_infantry_m` reverses away (`ReverseUnits`, 40 m).
+//!   `open_top_infantry_m` reverses away (`ReverseUnits`, `open_top_backoff_m`).
 //! * **Throws.** A squad with frags (else satchels) within
 //!   `open_top_throw_m` of a known enemy open-topped vehicle no faster than
 //!   `open_top_slow_mm_s` throws at its open box's centre (`Throw`; the lob
@@ -36,36 +36,18 @@
 use frontline_content::{ItemKind, VehicleRole};
 
 use super::{
-    AiOverwatch, ENEMY_EYE_MM, Known, KnownVehicle, MyTank, PointEval, Rel, TaskKind, ThrowPick,
-    sq_m, within_m,
+    AiOverwatch, Known, KnownVehicle, MyTank, PointEval, Rel, TaskKind, ThrowPick, sq_m, within_m,
 };
 use crate::command::CommandKind;
 use crate::ecs::SimId;
 use crate::fx::{Fx, FxVec2};
 use crate::game::Order;
 
-/// An open-topped vehicle backs off this far from the infantry (m).
-const BACKOFF_M: i32 = 40;
-/// The vehicle is at its spot within this (m).
-const AT_SPOT_M: i32 = 6;
-/// A move order within this of the spot needs no new order (m).
-const ON_TRACK_M: i32 = 5;
-/// A vehicle idle short of its spot this long after the spot was chosen
-/// takes where it stands as the spot (s): the spot was on ground it cannot
-/// reach, and re-sending it there only re-runs a failed path search.
-const SPOT_GIVE_UP_S: u64 = 20;
-/// A recon car orders no second back-off within this (s): one it cannot
-/// drive ends idle at once, and re-sending it only re-runs a path search.
-const BACKOFF_GAP_S: u64 = 10;
-/// A recon car's spot is clear this far outside `at_threat_m` (m), more
-/// than `AT_SPOT_M`: stopped at it, the car is not in reach of the threat.
-const CLEAR_SLACK_M: i32 = 12;
-/// A spot in a threat's reach moves toward the own base in steps of this
-/// many metres, at most `CLEAR_STEPS` times.
-const CLEAR_STEP_M: i32 = 20;
-const CLEAR_STEPS: i32 = 16;
-/// The threat on the enemy side of a point with no known vehicle (m).
-const ENEMY_SIDE_M: i32 = 150;
+// S19: the back-off, spot, give-up and enemy-side numbers are
+// `[ai.armour]` keys (`open_top_backoff_m`, `overwatch_at_spot_m`,
+// `overwatch_on_track_m`, `overwatch_give_up_s`, `enemy_side_m`); the
+// recon car's back-off gap and clear-spot walk are `[ai.recon]` keys
+// (`backoff_gap_s`, `clear_slack_m`, `clear_step_m`, `clear_steps`).
 
 impl super::Planner<'_> {
     /// S7: overwatch, back-off and facing for an assault gun or tank
@@ -109,7 +91,9 @@ impl super::Planner<'_> {
                 .min_by_key(|k| ((k.pos - t.pos).length_sq_raw(), k.id))
             {
                 let away = (t.pos - k.pos).normalize_or_zero();
-                let target = self.terrain.clamp(t.pos + away * Fx::from_int(BACKOFF_M));
+                let target = self
+                    .terrain
+                    .clamp(t.pos + away * Fx::from_int(r.open_top_backoff_m as i32));
                 let going = matches!(&sq.order, Order::Move { target: tg }
                     if within_m(*tg, target, 15));
                 if !going {
@@ -146,7 +130,8 @@ impl super::Planner<'_> {
                 let anchor = self.terrain.clamp(p - out * view);
                 (
                     anchor,
-                    self.terrain.clamp(p + out * Fx::from_int(ENEMY_SIDE_M)),
+                    self.terrain
+                        .clamp(p + out * Fx::from_int(r.enemy_side_m as i32)),
                     i as u8,
                 )
             }
@@ -172,7 +157,8 @@ impl super::Planner<'_> {
                     .map(|k| k.pos)
                     .unwrap_or_else(|| {
                         let out = (p - g.base_of(self.me)).normalize_or_zero();
-                        self.terrain.clamp(p + out * Fx::from_int(ENEMY_SIDE_M))
+                        self.terrain
+                            .clamp(p + out * Fx::from_int(r.enemy_side_m as i32))
                     });
                 let dir = (threat - p).normalize_or_zero();
                 let anchor = self
@@ -225,18 +211,19 @@ impl super::Planner<'_> {
         }
         if sq.order == Order::Idle
             && !t.immobile
-            && self.tick >= entry.since + SPOT_GIVE_UP_S * hz
-            && (t.pos - entry.spot).length_sq_raw() > sq_m(Fx::from_int(AT_SPOT_M))
+            && self.tick >= entry.since + r.overwatch_give_up_s as u64 * hz
+            && (t.pos - entry.spot).length_sq_raw()
+                > sq_m(Fx::from_int(r.overwatch_at_spot_m as i32))
         {
             entry.spot = t.pos;
             if recon {
                 self.ai.counters.recon_fails += 1;
             }
         }
-        let at_spot = within_m(t.pos, entry.spot, AT_SPOT_M);
+        let at_spot = within_m(t.pos, entry.spot, r.overwatch_at_spot_m as i32);
         if !at_spot && !t.immobile {
             let on_track = matches!(&sq.order, Order::Move { target } | Order::AttackMove { target }
-                if within_m(*target, entry.spot, ON_TRACK_M));
+                if within_m(*target, entry.spot, r.overwatch_on_track_m as i32));
             if !on_track {
                 self.ai.emit(
                     self.due,
@@ -305,7 +292,7 @@ impl super::Planner<'_> {
     }
 
     /// S8b: `spot`, or the first point toward the own base that no known
-    /// threat reaches (`at_threat_m` and `CLEAR_SLACK_M`).
+    /// threat reaches (`at_threat_m` and `clear_slack_m`).
     fn recon_clear_spot(&self, spot: FxVec2, known: &[Known], kv: &[KnownVehicle]) -> FxVec2 {
         let g = self.g;
         let r = &g.setup.rules.ai.recon;
@@ -313,7 +300,7 @@ impl super::Planner<'_> {
             return spot;
         }
         let reach = sq_m(Fx::from_int(
-            r.at_threat_m.min(30_000) as i32 + CLEAR_SLACK_M,
+            r.at_threat_m.min(30_000) as i32 + r.clear_slack_m as i32,
         ));
         let threats = self.recon_threats(known, kv);
         let clear = |p: FxVec2| {
@@ -327,12 +314,13 @@ impl super::Planner<'_> {
         let back = (g.base_of(self.me) - spot).normalize_or_zero();
         let at = |k: i32| {
             self.terrain
-                .clamp(spot + back * Fx::from_int(k * CLEAR_STEP_M))
+                .clamp(spot + back * Fx::from_int(k * r.clear_step_m as i32))
         };
-        (1..=CLEAR_STEPS)
+        let steps = r.clear_steps as i32;
+        (1..=steps)
             .map(at)
             .find(|&p| clear(p))
-            .unwrap_or_else(|| at(CLEAR_STEPS))
+            .unwrap_or_else(|| at(steps))
     }
 
     /// S8b: a recon car with a known AT team or armoured enemy within
@@ -377,7 +365,7 @@ impl super::Planner<'_> {
             matches!(&sq.order, Order::Move { target: tg } if (*tg - p).length_sq_raw() > here);
         let recent = old
             .and_then(|o| o.backed_at)
-            .is_some_and(|b| tick < b + BACKOFF_GAP_S * hz);
+            .is_some_and(|b| tick < b + r.backoff_gap_s as u64 * hz);
         if !backing && !recent {
             // Backing up only if the threat is ahead: a car that faces away
             // drives off, not backward into it.
@@ -439,7 +427,8 @@ impl super::Planner<'_> {
             ),
             None => (Fx::from_int(2), Fx::ONE),
         };
-        let threat = axis.extend(self.terrain.height_at(axis) + Fx::from_milli(ENEMY_EYE_MM));
+        let threat =
+            axis.extend(self.terrain.height_at(axis) + Fx::from_milli(r.enemy_eye_mm as i32));
         let standoff = sq_m(Fx::from_int(r.td_infantry_standoff_m as i32));
         let relocate = sq_m(Fx::from_int(r.relocate_m as i32));
         let n = r.overwatch_candidates.max(1) as i32;

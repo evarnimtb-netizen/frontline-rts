@@ -1204,9 +1204,9 @@ pub(crate) fn mix_slot(s: &MatchSetup, t: u16) -> Option<usize> {
     s.rules.ai.mix.iter().position(|m| ty.tags.contains(&m.tag))
 }
 
-/// Height of an enemy soldier's eye above the ground (mm): the sight lines
-/// of the AI's cover and threat checks aim here.
-const ENEMY_EYE_MM: i32 = 1500;
+// S19: the height of an enemy soldier's eye above the ground, where the
+// sight lines of the AI's cover and threat checks aim, is
+// `ai.armour.enemy_eye_mm`.
 
 /// Squared distance bound for `m` metres, comparable with `length_sq_raw`.
 fn sq_m(m: Fx) -> u64 {
@@ -1230,7 +1230,7 @@ struct Known {
     in_trench: bool,
     /// Of an AT team (S3).
     at: bool,
-    /// S5b: has stood still for `ai::mortar::STILL_TICKS` (a mortar
+    /// S5b: has stood still for `ai.mortar.still_ms` (a mortar
     /// target that will still be there when the bombs land).
     still: bool,
 }
@@ -1680,6 +1680,9 @@ impl Planner<'_> {
         // S17a A5: hostile men the team sees (T2).
         let teams = &self.g.teams;
         let me = self.me.0;
+        // S19: `ai.mortar.still_ms` in ticks (90 at 30 Hz).
+        let hz = self.g.setup.tick_hz.max(1) as u64;
+        let still = (self.g.setup.rules.ai.mortar.still_ms as u64 * hz / 1000) as u16;
         self.ents
             .soldiers()
             .filter(|id| {
@@ -1697,7 +1700,7 @@ impl Planner<'_> {
                     at: squad
                         .and_then(|s| self.g.squads.get(&s))
                         .is_some_and(|s| s.launcher.is_some()),
-                    still: self.ents.combat[i].still >= mortar::STILL_TICKS,
+                    still: self.ents.combat[i].still >= still,
                 }
             })
             .collect()

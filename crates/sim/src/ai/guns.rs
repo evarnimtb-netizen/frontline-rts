@@ -43,9 +43,7 @@ use frontline_content::tuning::AiGunsTuning;
 use frontline_content::vehicle::VehicleSetup;
 use serde::{Deserialize, Serialize};
 
-use super::{
-    AiKind, ENEMY_EYE_MM, Known, KnownVehicle, Mine, MyTank, PointEval, Rel, sq_m, within_m,
-};
+use super::{AiKind, Known, KnownVehicle, Mine, MyTank, PointEval, Rel, sq_m, within_m};
 use crate::armour::deg;
 use crate::command::CommandKind;
 use crate::ecs::{EntityKind, PlayerId, SimId};
@@ -59,16 +57,11 @@ use crate::vehicle::GunState;
 pub const MAX_GUNS: usize = 8;
 /// Most guns one AI remembers trying to recrew.
 pub const MAX_RECREW_TRIES: usize = 16;
-/// Eye heights of the site's sight lines (mm): the enemy's, the gun's, and
-/// the low line that decides hull-down.
-const GUN_EYE_MM: i32 = 1200;
-const LOW_EYE_MM: i32 = 450;
-/// A site given up for contact moves this far toward the base (m).
-const BACK_OFF_M: i32 = 60;
-/// A neutral gun with an enemy this close is left alone (m).
-const RECREW_CLEAR_M: i32 = 40;
-/// Half the length of a gun pit's line (m).
-const PIT_HALF_M: i32 = 2;
+// S19: the eye heights of the site's sight lines (the gun's and the low
+// line that decides hull-down; the enemy's is `ai.armour.enemy_eye_mm`),
+// the contact back-off, the recrew clearance and the pit's half length are
+// `[ai.guns]` keys (`eye_mm`, `low_eye_mm`, `back_off_m`, `recrew_clear_m`,
+// `pit_half_m`).
 
 /// A gun job's phase.
 #[derive(Copy, Clone, PartialEq, Eq, Debug, Default, Serialize, Deserialize)]
@@ -194,8 +187,8 @@ fn site_candidates(
 
 /// The samples a gun at `c` sees from gun height within `reach` and inside
 /// its arc `[lo, hi]` when it faces the middle of what it sees, and the
-/// point it would face. `None` when it sees none, or stands within `clear`
-/// of a sample.
+/// point it would face (gun height: `a.eye_mm`). `None` when it sees none,
+/// or stands within `clear` of a sample.
 fn site_view(
     terrain: &Heightfield,
     c: FxVec2,
@@ -203,8 +196,9 @@ fn site_view(
     reach: Fx,
     clear: Fx,
     arc: Option<[i32; 2]>,
+    a: &AiGunsTuning,
 ) -> Option<(Vec<FxVec3>, FxVec2)> {
-    let eye = c.extend(terrain.height_at(c) + Fx::from_milli(GUN_EYE_MM));
+    let eye = c.extend(terrain.height_at(c) + Fx::from_milli(a.eye_mm as i32));
     let r = sq_m(reach);
     let off_route = sq_m(clear);
     if samples
@@ -281,14 +275,15 @@ fn choose_site(sites: &[Site], cut: i32) -> Option<&Site> {
 
 /// Whether a gun at `at` has cover against `samples`: woods, or the
 /// ground masking its carriage from at least half of the points it sees
-/// from gun height (hull-down).
-fn gun_cover(terrain: &Heightfield, at: FxVec2, samples: &[FxVec3]) -> bool {
+/// from gun height (hull-down; the heights are `a.eye_mm` and
+/// `a.low_eye_mm`).
+fn gun_cover(terrain: &Heightfield, at: FxVec2, samples: &[FxVec3], a: &AiGunsTuning) -> bool {
     if terrain.woods_at(at) {
         return true;
     }
     let ground = terrain.height_at(at);
-    let eye = at.extend(ground + Fx::from_milli(GUN_EYE_MM));
-    let low = at.extend(ground + Fx::from_milli(LOW_EYE_MM));
+    let eye = at.extend(ground + Fx::from_milli(a.eye_mm as i32));
+    let low = at.extend(ground + Fx::from_milli(a.low_eye_mm as i32));
     let seen: Vec<&FxVec3> = samples
         .iter()
         .filter(|&&p| terrain.line_of_sight(eye, p))
@@ -338,7 +333,7 @@ fn best_site(q: &SiteSearch, a: &AiGunsTuning) -> Option<(FxVec2, FxVec2, bool)>
         {
             continue;
         }
-        let Some((seen, facing)) = site_view(q.terrain, c.pos, q.samples, reach, clear, q.arc)
+        let Some((seen, facing)) = site_view(q.terrain, c.pos, q.samples, reach, clear, q.arc, a)
         else {
             continue;
         };
@@ -354,7 +349,7 @@ fn best_site(q: &SiteSearch, a: &AiGunsTuning) -> Option<(FxVec2, FxVec2, bool)>
     }
     let cut = view_cut(&sites, a.site_view_min_pct);
     for x in sites.iter_mut().filter(|x| x.count >= cut) {
-        x.cover = gun_cover(q.terrain, x.pos, &x.seen);
+        x.cover = gun_cover(q.terrain, x.pos, &x.seen, a);
     }
     choose_site(&sites, cut).map(|b| (b.pos, b.facing, b.cover))
 }
@@ -573,7 +568,9 @@ impl super::Planner<'_> {
             // further back, as long as the job has fails left.
             if !spent && self.gun_contact(tpos, a.contact_m as i32, known, kv) {
                 let back = (g.base_of(self.me) - tpos).normalize_or_zero();
-                job.site = self.terrain.clamp(tpos + back * Fx::from_int(BACK_OFF_M));
+                job.site = self
+                    .terrain
+                    .clamp(tpos + back * Fx::from_int(a.back_off_m as i32));
                 job.fails = job.fails.saturating_add(1);
                 job.since = tick;
                 job.site_cover = false;
@@ -638,12 +635,13 @@ impl super::Planner<'_> {
     /// enemy's eye height.
     fn gun_samples(&self, p: FxVec2, dir: FxVec2) -> Vec<FxVec3> {
         let a = &self.g.setup.rules.ai.guns;
+        let eye = self.g.setup.rules.ai.armour.enemy_eye_mm as i32;
         let rays = a.los_rays.max(1) as i32;
         let out = Fx::from_int(a.approach_m as i32);
         (0..rays)
             .map(|k| {
                 let c = self.terrain.clamp(p + dir * out.mul_int(k).div_int(rays));
-                c.extend(self.terrain.height_at(c) + Fx::from_milli(ENEMY_EYE_MM))
+                c.extend(self.terrain.height_at(c) + Fx::from_milli(eye))
             })
             .collect()
     }
@@ -686,6 +684,7 @@ impl super::Planner<'_> {
                     self.terrain,
                     t.pos,
                     &self.gun_samples(t.pos + dir * out, dir),
+                    a,
                 );
             if job.counted {
                 self.ai.counters.guns_in_cover += 1;
@@ -725,7 +724,7 @@ impl super::Planner<'_> {
                 )
             }) {
                 let (sin, cos) = t.yaw.sin_cos();
-                let side = FxVec2::new(-sin, cos) * Fx::from_int(PIT_HALF_M);
+                let side = FxVec2::new(-sin, cos) * Fx::from_int(a.pit_half_m as i32);
                 self.ai.emit(
                     self.due,
                     CommandKind::Dig {
@@ -981,6 +980,7 @@ impl super::Planner<'_> {
         let g = self.g;
         let s = &g.setup;
         let a = &s.rules.ai.guns;
+        let eye = s.rules.ai.armour.enemy_eye_mm as i32;
         let step = Fx::from_int(a.corridor_step_m.max(1) as i32);
         let len = Fx::from_int(a.corridor_m as i32);
         let mut scratch = PathScratch::default();
@@ -1013,7 +1013,7 @@ impl super::Planner<'_> {
         out.iter()
             .map(|&c| {
                 let c = self.terrain.clamp(c);
-                c.extend(self.terrain.height_at(c) + Fx::from_milli(ENEMY_EYE_MM))
+                c.extend(self.terrain.height_at(c) + Fx::from_milli(eye))
             })
             .collect()
     }
@@ -1144,7 +1144,7 @@ impl super::Planner<'_> {
                 continue;
             }
             let at = self.ents.transform[id.index()].pos.xy();
-            if self.gun_contact(at, RECREW_CLEAR_M, known, kv) {
+            if self.gun_contact(at, a.recrew_clear_m as i32, known, kv) {
                 continue;
             }
             let pick = mine
@@ -1306,7 +1306,9 @@ mod tests {
         (0..16)
             .map(|k| {
                 let c = at(512 + 25 * k, 512);
-                c.extend(t.height_at(c) + Fx::from_milli(ENEMY_EYE_MM))
+                // The shipped `ai.armour.enemy_eye_mm` (the armour table
+                // has no `Default`; the samples are given, not read).
+                c.extend(t.height_at(c) + Fx::from_milli(1500))
             })
             .collect()
     }
@@ -1363,7 +1365,7 @@ mod tests {
             pos.y > Fx::from_int(450) && pos.x > Fx::from_int(380),
             "the open ground north of the route: {pos:?}"
         );
-        let eye = pos.extend(t.height_at(pos) + Fx::from_milli(GUN_EYE_MM));
+        let eye = pos.extend(t.height_at(pos) + Fx::from_milli(a.eye_mm as i32));
         let reach = sq_m(Fx::from_int(a.engage_still_m as i32));
         let seen = samples
             .iter()
@@ -1388,8 +1390,8 @@ mod tests {
         let clear = Fx::from_int(150);
         // Behind the ridge: blind, so it is no site at all, whatever its
         // cover.
-        assert!(site_view(&t, at(300, 512), &samples, reach, clear, None).is_none());
-        assert!(site_view(&t, at(512, 700), &samples, reach, clear, None).is_some());
+        assert!(site_view(&t, at(300, 512), &samples, reach, clear, None, &tuning()).is_none());
+        assert!(site_view(&t, at(512, 700), &samples, reach, clear, None, &tuning()).is_some());
         // Sees too little of what the best site sees: dropped before cover
         // counts.
         let sites = [site(1, true, 1), site(10, false, 2)];
@@ -1408,8 +1410,8 @@ mod tests {
         let samples = corridor(&t);
         let reach = Fx::from_int(400);
         let clear = Fx::from_int(150);
-        assert!(site_view(&t, at(512, 600), &samples, reach, clear, None).is_none());
-        assert!(site_view(&t, at(512, 700), &samples, reach, clear, None).is_some());
+        assert!(site_view(&t, at(512, 600), &samples, reach, clear, None, &tuning()).is_none());
+        assert!(site_view(&t, at(512, 700), &samples, reach, clear, None, &tuning()).is_some());
     }
 
     #[test]
