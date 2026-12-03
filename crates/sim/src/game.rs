@@ -3064,7 +3064,7 @@ impl MatchState {
         } else {
             fm.adjust_rounds_max
         };
-        // The burst deadline is the flight plus 4 s (`combat.rs`); the
+        // The burst deadline is the flight plus 4 s (`combat/mortar.rs`); the
         // weapon's longest possible flight bounds it (Review L1).
         let flight_s = w
             .indirect
