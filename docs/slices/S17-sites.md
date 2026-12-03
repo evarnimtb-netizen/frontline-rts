@@ -33,8 +33,8 @@ wire and points, `ai/sweep.rs`, `ai/obstacles.rs`, `ai/supply.rs`, `ai/medic.rs`
 | `ai.rs:1849` | Own | `sq.owner == self.me` |
 | `bail.rs:238` | Own | `let Some(sq) = self.squads.get(&squad).filter(\|q\| q.owner == p) else {` |
 | `bail.rs:256` | Own | `let enemy = ents.owner[vehicle.index()] != p;` |
-| `combat.rs:527` | Sees (teams) | `if Some(m.id) == focus \|\| !ctx.game.teams.enemy_seen(owner, m.owner, m.seen_by) {` |
-| `combat.rs:2343` | Own+ally (teams) | `if ctx.teams.allied(player, ents.owner[i].0) \|\| id == shooter {` |
+| `combat/fire.rs:69` | Sees (teams) | `if Some(m.id) == focus \|\| !ctx.game.teams.enemy_seen(owner, m.owner, m.seen_by) {` |
+| `combat/ballistics.rs:343` | Own+ally (teams) | `if ctx.teams.allied(player, ents.owner[i].0) \|\| id == shooter {` |
 | `demolish.rs:114` | Own | `.filter(\|q\| q.owner == p)` |
 | `demolish.rs:124` | Own | `q.owner == p \|\| own_men.iter().any(\|&m\| (m - q.pos).length_sq_raw() <= s2)` |
 | `demolish.rs:334` | Own | `if owner.0 == he.0 {` |
@@ -143,8 +143,8 @@ wire and points, `ai/sweep.rs`, `ai/obstacles.rs`, `ai/supply.rs`, `ai/medic.rs`
 | `transport.rs:806` | Own | `\|\| ents.owner[i] != ents.owner[id.index()]` |
 | `unit.rs:241` | Own | `&& ents.owner[i] == p` |
 | `unit.rs:261` | Own | `(i < ents.len() && ents.kind[i] == EntityKind::Vehicle && ents.owner[i] == p)` |
-| `vehicle.rs:2206` | Own | `&& ents.owner[id.index()] == player` |
-| `vehicle.rs:3044` | Hostile (teams) | `if c.teams.hostile_id(owner, c.ents.owner[si]) \|\| c.ents.kind[si] != EntityKind::Sold...` |
+| `vehicle/follow.rs:654` | Hostile (teams) | `if c.teams.hostile_id(owner, c.ents.owner[si]) \|\| c.ents.kind[si] != EntityKind::Sold...` |
+| `vehicle/upkeep.rs:15` | Own | `&& ents.owner[id.index()] == player` |
 | `world.rs:209` | Own / validation | `if self.players == 0 {` |
 | `world.rs:844` | Own / validation | `.any(\|(o, k)\| *k != EntityKind::Vacant && o.0 >= max_owner)` |
 | `world.rs:2866` | Own / validation | `self.state.entities.is_alive(unit) && self.state.entities.owner[unit.index()] == player` |
@@ -283,16 +283,17 @@ wire and points, `ai/sweep.rs`, `ai/obstacles.rs`, `ai/supply.rs`, `ai/medic.rs`
 | `ai.rs:2763` | Sees (teams) | `&& teams.enemy_seen(me, self.ents.owner[i].0, self.ents.combat[i].seen_by)` |
 | `bail.rs:469` | Own bit (spotting writes / reads its own bit) | `ctx.ents.combat[i].seen_by = ((1u32 << self.players.len()) - 1) as u16;` |
 | `bail.rs:982` | Own bit (spotting writes / reads its own bit) | `ctx.ents.combat[i].seen_by = 1 << p.0;` |
-| `combat.rs:254` | Carry (copy of the mask) | `pub seen_by: u16,` |
-| `combat.rs:279` | Carry (copy of the mask) | `pub seen_by: u16,` |
-| `combat.rs:290` | Carry (copy of the mask) | `seen_by: ents.combat[i].seen_by,` |
-| `combat.rs:313` | Sees (teams) | `if reach_tab.is_empty() \|\| !game.teams.enemy_seen(owner, m.owner, m.seen_by) {` |
-| `combat.rs:398` | Carry (copy of the mask) | `seen_by: c.seen_by,` |
-| `combat.rs:422` | Sees (teams) | `(teams.enemy_seen(owner, m.owner, m.seen_by) && (m.pos.xy() - from).length_sq_raw() <= ...` |
-| `combat.rs:456` | Sees (teams) | `.filter(\|m\| teams.enemy_seen(owner, m.owner, m.seen_by))` |
-| `combat.rs:527` | Sees (teams) | `if Some(m.id) == focus \|\| !ctx.game.teams.enemy_seen(owner, m.owner, m.seen_by) {` |
-| `combat.rs:1419` | Sees (teams) | `&& self.teams.sees(owner.0, ents.combat[ti].seen_by)` |
-| `combat.rs:1844` | Sees (teams) | `\|\| !self.teams.sees(owner.0, ents.combat[ti].seen_by)` |
+| `combat.rs:270` | Carry (copy of the mask) | `pub seen_by: u16,` |
+| `combat.rs:295` | Carry (copy of the mask) | `pub seen_by: u16,` |
+| `combat.rs:306` | Carry (copy of the mask) | `seen_by: ents.combat[i].seen_by,` |
+| `combat.rs:329` | Sees (teams) | `if reach_tab.is_empty() \|\| !game.teams.enemy_seen(owner, m.owner, m.seen_by) {` |
+| `combat.rs:414` | Carry (copy of the mask) | `seen_by: c.seen_by,` |
+| `combat.rs:438` | Sees (teams) | `(teams.enemy_seen(owner, m.owner, m.seen_by) && (m.pos.xy() - from).length_sq_raw() <= ...` |
+| `combat.rs:472` | Sees (teams) | `.filter(\|m\| teams.enemy_seen(owner, m.owner, m.seen_by))` |
+| `combat/casualty.rs:94` | Carry (copy of the mask) | `seen_by: c.seen_by,` |
+| `combat/fire.rs:69` | Sees (teams) | `if Some(m.id) == focus \|\| !ctx.game.teams.enemy_seen(owner, m.owner, m.seen_by) {` |
+| `combat/launcher.rs:137` | Sees (teams) | `&& self.teams.sees(owner.0, ents.combat[ti].seen_by)` |
+| `combat/launcher.rs:560` | Sees (teams) | `\|\| !self.teams.sees(owner.0, ents.combat[ti].seen_by)` |
 | `dig.rs:161` | Sees (teams) | `teams.enemy_seen(owner.0, ents.owner[i].0, ents.combat[i].seen_by)` |
 | `ecs.rs:236` | Carry (copy of the mask) | `pub seen_by: u16,` |
 | `fire_mission.rs:798` | Own bit | `.enemy_seen(p.0, ents.owner[i].0, ents.combat[i].seen_by)` |
@@ -321,7 +322,7 @@ wire and points, `ai/sweep.rs`, `ai/obstacles.rs`, `ai/supply.rs`, `ai/medic.rs`
 | `spotting.rs:231` | Own bit (spotting writes / reads its own bit) | `if seen != (c.seen_by & (1 << p.0) != 0) {` |
 | `spotting.rs:291` | Own bit (spotting writes / reads its own bit) | `if seen != (c.seen_by & (1 << p.0) != 0) {` |
 | `squad.rs:293` | Sees (teams) | `teams.enemy_seen(owner, ents.owner[i].0, ents.combat[i].seen_by)` |
-| `vehicle.rs:2436` | Own bit (spotting writes / reads its own bit) | `ents.combat[i].seen_by = ((1u32 << self.players.len()) - 1) as u16;` |
+| `vehicle/upkeep.rs:245` | Own bit (spotting writes / reads its own bit) | `ents.combat[i].seen_by = ((1u32 << self.players.len()) - 1) as u16;` |
 | `world.rs:1088` | Own bit (spotting writes / reads its own bit) | `c.seen_by \|= 1 << p;` |
 | `world.rs:1090` | Own bit (spotting writes / reads its own bit) | `c.seen_by &= !(1u16 << p);` |
 | `ai.rs:2400` | Own+ally (teams) (S17b A3: ally squads at a point) | `.filter(\|sq\| sq.owner != self.me && g.teams.allied(self.me.0, sq.owner.0))` |
