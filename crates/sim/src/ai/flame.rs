@@ -6,10 +6,10 @@
 //! * **A1 flame job** (`jobs`, needs `[flame] enabled`). Want: a non-own
 //!   point (ascending) with no job, fewer than [`MAX_FLAME_JOBS`] jobs in
 //!   all, and a target: a known enemy bunker (its roof within `target_m` of
-//!   the point and a known enemy within [`BUNKER_MANNED_M`] of its centre;
+//!   the point and a known enemy within `bunker_manned_m` of its centre;
 //!   the nearest to the point, ties by position) else the known enemy in a
 //!   dug cell nearest the point within `target_m` (ties by id). A target
-//!   within [`FAILED_NEAR_M`] of one that failed less than `recheck_s` ago
+//!   within `failed_near_m` of one that failed less than `recheck_s` ago
 //!   is skipped (L3). The job takes the squad attacking the point with the
 //!   `flame` capability, a flame man fuelled over `reserve_pct` and half
 //!   strength or more, nearest the target (ties by id). Phases (the S10a-ai
@@ -25,7 +25,7 @@
 //!   *Burn* (`SuppressUnits` at the aim: a bunker's slit point, its centre
 //!   plus facing times the roof's half depth, from the fort def; else the
 //!   trench cell) until his fuel is at or under `reserve_pct` or no known
-//!   enemy is within [`TARGET_CLEAR_M`] of the target; *Clear* (a trench
+//!   enemy is within `target_clear_m` of the target; *Clear* (a trench
 //!   target and `clear` 1: `ClearTrench` at it, until the clear ends).
 //! * **Ends** (`AiCounters::flame_job_ends`, by [`super::FLAME_END_NAMES`]):
 //!   done (burnt out, cleared, the point taken or no longer attacked),
@@ -83,21 +83,11 @@ pub const END_DEAD: usize = 2;
 pub const END_WEAK: usize = 3;
 pub const END_DEADLINE: usize = 4;
 pub const END_STALL: usize = 5;
-/// Spec 7: the burn ends with no known enemy this close to the target (m).
-pub const TARGET_CLEAR_M: i32 = 6;
-/// A known enemy this close to a bunker's centre mans it (m).
-pub const BUNKER_MANNED_M: i32 = 4;
-/// A target this close to a failed one is the same target (m; L3).
-pub const FAILED_NEAR_M: i32 = 8;
-/// The squad is at its stage spot, the flame man at his stand spot, this
-/// close (m).
-const STAGE_ARRIVE_M: i32 = 6;
-const STAND_ARRIVE_M: i32 = 3;
-/// An order already given is not repeated while its spot is this close to
-/// the wanted one (m).
-const SAME_SPOT_M: i32 = 2;
-/// A walk makes progress when the walker comes this much nearer (dm).
-const WALK_PROGRESS_DM: u32 = 10;
+// S19: the burn's clear radius, the manned-bunker radius, the failed-target
+// radius, the stage and stand arrival radii, the same-spot slack and the
+// walk progress step are `[ai.flame]` keys (`target_clear_m`,
+// `bunker_manned_m`, `failed_near_m`, `stage_arrive_m`, `stand_arrive_m`,
+// `same_spot_m`, `walk_progress_dm`).
 
 /// Where a flame job stands (spec 7 A1).
 #[derive(Copy, Clone, PartialEq, Eq, Debug, Default, Serialize, Deserialize)]
@@ -261,7 +251,7 @@ impl super::Planner<'_> {
         let s = &g.setup;
         let pos: FxVec2 = s.map.points.get(p)?.pos.into();
         let r = sq_m(Fx::from_int(s.rules.ai.flame.target_m as i32));
-        let manned = sq_m(Fx::from_int(BUNKER_MANNED_M));
+        let manned = sq_m(Fx::from_int(s.rules.ai.flame.bunker_manned_m as i32));
         if let Some(b) = super::fort::fort_of(s, super::fort::WorkKind::Bunker) {
             let me = self.me;
             // S14 Fix 2: a bunker is a target when an enemy is seen or
@@ -320,7 +310,7 @@ impl super::Planner<'_> {
         let s = &self.g.setup;
         let hz = s.tick_hz.max(1) as u64;
         let wait = s.rules.ai.flame.recheck_s as u64 * hz;
-        let r = sq_m(Fx::from_int(FAILED_NEAR_M));
+        let r = sq_m(Fx::from_int(s.rules.ai.flame.failed_near_m as i32));
         self.ai
             .flame
             .failed
@@ -688,7 +678,7 @@ impl super::Planner<'_> {
         }
         let fuel = self.fuel_pct(job.man);
         let spent = fuel.is_none_or(|p| p <= cfg.reserve_pct);
-        let near = sq_m(Fx::from_int(TARGET_CLEAR_M));
+        let near = sq_m(Fx::from_int(cfg.target_clear_m as i32));
         // S14 Fix 2: seen now or remembered; Burn runs `burn_min_s` first.
         let enemy_left = known
             .iter()
@@ -706,10 +696,10 @@ impl super::Planner<'_> {
                 // does not walk back to it.
                 let d = (lead - job.stage).length();
                 let inside = (lead - job.target).length() <= Fx::from_int(cfg.stage_m as i32);
-                if d > Fx::from_int(STAGE_ARRIVE_M) && !inside {
-                    self.flame_progress(job, dm(d), WALK_PROGRESS_DM);
+                if d > Fx::from_int(cfg.stage_arrive_m as i32) && !inside {
+                    self.flame_progress(job, dm(d), cfg.walk_progress_dm);
                     let given = matches!(sq.order, Order::Move { target }
-                        if (target - job.stage).length() <= Fx::from_int(SAME_SPOT_M));
+                        if (target - job.stage).length() <= Fx::from_int(cfg.same_spot_m as i32));
                     if !given {
                         self.ai.emit(
                             self.due,
@@ -754,12 +744,12 @@ impl super::Planner<'_> {
                     cfg.stand_trench_m
                 };
                 let inside = (at - job.target).length() <= Fx::from_int(stand_m as i32);
-                if d > Fx::from_int(STAND_ARRIVE_M) && !inside {
-                    self.flame_progress(job, dm(d), WALK_PROGRESS_DM);
+                if d > Fx::from_int(cfg.stand_arrive_m as i32) && !inside {
+                    self.flame_progress(job, dm(d), cfg.walk_progress_dm);
                     let u = &self.ents.unit[job.man.index()];
                     let given = u.detached
                         && matches!(u.order, UnitOrder::Move { target }
-                            if (target - job.stand).length() <= Fx::from_int(SAME_SPOT_M));
+                            if (target - job.stand).length() <= Fx::from_int(cfg.same_spot_m as i32));
                     if !given {
                         self.flame_go(m.id, job);
                     }
@@ -789,7 +779,7 @@ impl super::Planner<'_> {
                 let u = &self.ents.unit[job.man.index()];
                 let given = u.detached
                     && matches!(u.order, UnitOrder::Suppress { line }
-                        if (line[0] - job.aim).length() <= Fx::from_int(SAME_SPOT_M));
+                        if (line[0] - job.aim).length() <= Fx::from_int(cfg.same_spot_m as i32));
                 if !given {
                     self.flame_burn(job);
                 }

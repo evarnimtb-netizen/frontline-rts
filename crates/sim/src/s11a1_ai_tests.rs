@@ -723,7 +723,7 @@ fn ai_rebuys_a_lost_gun_inside_the_pot() {
     assert_eq!(run(false), (1, 1), "control: not lost");
 }
 
-/// Review fix C-3 (A3): a known enemy within `FO_CLEAR_M` of the
+/// Review fix C-3 (A3): a known enemy within `ai.arty.fo_clear_m` of the
 /// observer team clears its post at most once a `[ai.guns] repath_s`,
 /// not every plan (each new post is a new search and a new `Move`).
 /// The team and the enemy are held in place. Control: no enemy near:
