@@ -222,7 +222,7 @@ pub use fort::{
 pub use guns::{AiGun, GunPhase, MAX_GUNS, MAX_RECREW_TRIES};
 pub use obstacles::{
     AiDemolish, AiHabit, AiRefusal, AiSweep, DemolishPhase, DriveArgs, HabitEnd, JobKind,
-    MAX_BLOCKED_PAIRS, MAX_DEMOLITIONS, MAX_REFUSED, MAX_SWEEPS, REFUSAL_KEEP_MIN_S, SweepPhase,
+    MAX_BLOCKED_PAIRS, MAX_DEMOLITIONS, MAX_REFUSED, MAX_SWEEPS, SweepPhase,
 };
 pub use truck::{AiTruck, GAVE_UP_GOALS, MAX_TRUCKS, TruckPhase};
 

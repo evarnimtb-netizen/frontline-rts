@@ -1966,7 +1966,7 @@ fn ai_belt_leaves_the_own_way_round() {
         "the own route at most 130 % of its length: {detour:?}"
     );
     // Control: the gap is closed. The AI re-tasks its tank (AttackMove to
-    // E) and it halts at the ring's corner, beyond `OWN_BLOCKED_M` of the
+    // E) and it halts at the ring's corner, beyond `ai.obstacles.own_blocked_m` of the
     // belt, so `own_blocked` stays 0 here (it counts a halt within 8 m of
     // an own piece only); the way out is what the rule keeps.
     let (_, out, jobs, _, detour) = go(0);

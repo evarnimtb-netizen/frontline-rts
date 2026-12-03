@@ -2930,7 +2930,7 @@ fn ai_remembers_a_refused_work() {
     let a = ai_ro(&w);
     assert_eq!(a.counters.fort_refused, 1, "one refusal in 200 s");
     assert!(a.forts.get(&eng).is_some_and(|j| j.parked()));
-    // After `REFUSED_S` (300 s) it is tried once more.
+    // After `ai.fort.work_refused_s` (300 s) it is tried once more.
     play(&mut w, 120);
     assert_eq!(ai_ro(&w).counters.fort_refused, 2);
     // A wire line over the blueprint's per-player limit is never sent
