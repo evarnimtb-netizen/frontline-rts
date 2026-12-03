@@ -1,6 +1,10 @@
 # Frontline RTS: state (read this first)
 
-Main holds S1 to S10b-ai and B1 (merged 2026-11-16, owner OK; **NO default changed**). On branch `claude/project-thread-e7nsak`,
+Main is `6a331cb` (PR 13, with S16-S18 and the code improvement pass; SAVE 35, PROTOCOL 18). S19 (AI tunables into TOML) and S20
+(split `combat.rs` and `vehicle.rs`) are on the branch `claude/project-thread-crtlhw`, built and reviewed, waiting for the owner's
+merge OK (SAVE 36, PROTOCOL 18; no default changed, no balance run). The paragraph below is the older status, kept for the history.
+
+Main held S1 to S10b-ai and B1 (merged 2026-11-16, owner OK; **NO default changed**). On branch `claude/project-thread-e7nsak`,
 on main since 2026-11-19 (owner OK): S10c-ai, S11a1, S11a2 (built, reviewed, fixed). On the branch, not on main: S11b and B2
 (built, reviewed, fixed, measured; S11b waits for the owner's OK to merge). Owner questions: `docs/TODO.md`.
 
@@ -15,11 +19,11 @@ skirmish vs AI or 1v1 human vs human online. Rust 1.99.0, workspace in `Cargo.to
 | Terrain, trenches | two-tier heightfield; digging, craters, parapets | `crates/sim/src/terrain.rs`, `dig.rs` |
 | Movement, squads | A* on a 4 m grid, formations, soldier-level orders | `path.rs`, `squad.rs`, `unit.rs`, `orders.rs` |
 | Perception | ray-budgeted spotting, smoke, recon optics (S8b), gun optic (S9) | `spotting.rs` |
-| Infantry combat | physical bullets and fragments, suppression, cover | `combat.rs`, `projectile.rs` |
+| Infantry combat | physical bullets and fragments, suppression, cover | `combat.rs` (+ `combat/`, S20), `projectile.rs` |
 | Throwables, AT items | frag, smoke, satchel, Panzerfaust (single-shot) | `items.rs` |
-| Vehicles | box list, turret or casemate mount, open tops, crew seats, components, pintle MGs, shields, wheeled drive and wheel layer, grenade screens | `vehicle.rs`, `damage.rs`, `gunnery.rs`, `armour.rs` |
+| Vehicles | box list, turret or casemate mount, open tops, crew seats, components, pintle MGs, shields, wheeled drive and wheel layer, grenade screens | `vehicle.rs` (+ `vehicle/`, S20), `damage.rs`, `gunnery.rs`, `armour.rs` |
 | AT guns (S9) | served guns: crew in service slots, shield and trail boxes, emplace/pack/push/hitch/tow, neutral and capture, gun pit, optic in the arc, HE at the crew | `guns.rs`, `ai/guns.rs`, `dig.rs` |
-| Small arms vs thin plates | weapon penetration tables, reach table, thin-plate fragment rule | `combat.rs`, `damage.rs`, `armour.rs` |
+| Small arms vs thin plates | weapon penetration tables, reach table, thin-plate fragment rule | `combat.rs` (+ `combat/`), `damage.rs`, `armour.rs` |
 | Riding and transport | passengers stay soldiers (`Unit::riding`), slot boxes are hit volumes, door and side exits | `transport.rs`, `command.rs`, `ai/transport.rs` |
 | Supply trucks (S8b) | `role = "truck"`, `[supply]` stock, paid loading at base, one source function, `DropCrates`, cargo that detonates | `supply.rs`, `structures.rs`, `ai/truck.rs` |
 | Casemate and open top (S7) | arc-limited casemate gun, pivot-to-lay; open faces with no plate | `gunnery.rs`, `damage.rs`, `items.rs` |
@@ -29,7 +33,7 @@ skirmish vs AI or 1v1 human vs human online. Rust 1.99.0, workspace in `Cargo.to
 | HQ, dumps, crates (S6) | pits, stock, crates, forward bombs, tank rearm, cook-off | `structures.rs`, `ai/supply.rs` |
 | Fire missions | mortars: modes direct/observed/map, observers, ranging, charges; guns (S11a1, branch): infantry gun and 105 mm M3 missions, radio observers, artillery AI; friendly fire and counter-battery by sound (S11a2, branch); field howitzers, light mortars, HE rifle grenades (S11b, branch) | `fire_mission.rs`, `indirect.rs`, `counter_battery.rs`, `ai/arty.rs` |
 | Match rules | tickets, manpower, capture, call-in cards with cooldowns | `rules.rs`, `game.rs`, `command.rs` |
-| AI commander | per-player controller: assault, armour, ammo, mortar, supply, transport, recon, truck, gun habits | `ai.rs`, `ai/*.rs` |
+| AI commander | per-player controller: assault, armour, ammo, mortar, supply, transport, recon, truck, gun habits; 87 fine numbers are `[ai.*]` keys since S19 | `ai.rs`, `ai/*.rs` |
 | World, save, hash | tick loop, save/load, state hash, render snapshot | `world.rs`, `hash.rs`, `snapshot.rs` |
 | Content | TOML defs, variants (`extends`, `[[members]]`), tuning tables | `sdk/crates/content/src/` |
 | Mod `ww2` | 2 factions; cards for tank, casemate TD, half-track, recon car, truck, AT gun; 15 vehicles incl. 4 guns and the Sd.Kfz. 11; `defs/supply/` | `mods/ww2/defs/` |
@@ -44,12 +48,14 @@ in the AI, HE for the 57 mm.
 
 ## Versions
 
-`SAVE_VERSION` **35** and `PROTOCOL_VERSION` **18** on the branch `claude/project-thread-1d8xx3` (PR 11: S16-S18) after
+`SAVE_VERSION` **36** and `PROTOCOL_VERSION` **18** on the branch `claude/project-thread-crtlhw` (S19 and S20; S19's 87 AI keys
+change the setup bytes, no wire change; S20 changes neither). Main `6a331cb` is SAVE **35**, PROTOCOL **18**: S16-S18 (PR 11), built after
 merging main at `316419b` (S14/S15: SAVE **34**, PROTOCOL **17**); the S16-S18 layout is one bump over main's 34 (`world.rs`,
 `protocol.rs`). History: S8b 19/11; S9 20/12; S9b 21/12; S10a 22/13; S10a-ai 23/13; S10b 24/14; S10b-ai 25/14; S10c-ai 26/14;
 S11a1 27/14; S11a2 28/14; S11b 29/15; S12 30/16; S13 31/16; B3 code 32/16; S14/S15 34/17 (S14 alone 33/17; main `316419b`);
 S16-S18 35/18 (branch `claude/project-thread-1d8xx3`, merged over S14/S15; before the merge S16a 33/17, S17a 34/17, S18
-35/18; logs `S16-log.md`, `S17-log.md`, `S18-log.md`). A save, hash or command change
+35/18; logs `S16-log.md`, `S17-log.md`, `S18-log.md`); S19 36/18 (branch `claude/project-thread-crtlhw`; log `S19-log.md`; S20 changes
+neither number). A save, hash or command change
 bumps these in the same commit. Relay commands: `sdk/docs/net/relay-protocol.md`. Each TOML value change refreshes the
 BASELINE in `sdk/crates/content/tests/resolved_defs.rs` and `crates/simbench/src/report.rs`.
 
@@ -193,6 +199,32 @@ only hostile pairs (players on different teams), so the USSR plays on a team (Ha
 --teams`); menus list the factions of `[matchups]` in both modes. `tools/batch.sh teams` adds `skirmish2v2_ussr`,
 `pair` takes `--map`; `tools/pool.py` pools per map and faction pair.
 
+## S19 AI tunables (branch `claude/project-thread-crtlhw`; log `S19-log.md`; waits for the owner's merge OK)
+
+SAVE 36, PROTOCOL 18. 87 named AI constants (of 164 in `ai.rs` and `ai/*.rs`) are now keys of the existing `[ai.*]` tables (`ai.fort` +18,
+`ai.obstacles` +23, `ai.armour` +7, `ai.recon` +4, `ai.guns` +5, `ai.transport` +2, `ai.truck` +7, `ai.mortar` +4, `ai.arty` +2,
+`ai.flame` +7, `ai.medic` +4, `ai.riders` +2, `ai.supply` +2): a range check at load and on a save, a default equal to the former constant,
+a restating line in `mods/ww2/defs/rules/skirmish.toml`, a row in `docs/modding/tuning.md`; the constants are deleted. Three cross checks
+(`guns` `low_eye_mm <= eye_mm`, `obstacles` `file_done_m <= file_past_m`, `recon` `clear_slack_m > armour` `overwatch_at_spot_m`).
+`ai.mortar.still_ms` 3000 replaces `STILL_TICKS` 90 (60 ticks at 20 Hz; no shipped rules file runs 20 Hz). 77 structural constants stay (caps,
+indices, name and geometry tables, per-plan budgets, four report windows). Neutral: Kessel Ridge, Linden Brook and Germany-USSR 40 sets
+each same 40/40 against `6a331cb` after every stage. Known gap: the 40-sets do not exercise some read sites (breach staging and smoke,
+demolition, bunker, `supply.tank_side_m`, rider keys outside the USSR set); those were read line by line and covered by unit tests.
+Review: no behaviour finding. Follow-up S19b names and moves the about 70 inline literals. Owner questions S19-1..8 in `docs/TODO.md`, each on (A).
+
+## S20 file split (branch `claude/project-thread-crtlhw`; log `S20-log.md`; waits for the owner's merge OK)
+
+A pure move, no body edit, no save, protocol or TOML change. `crates/sim/src/combat.rs` (5455 lines) is a 479-line facade plus `combat/{fire,
+mortar,launcher,ballistics,blast,hits,casualty,status,tests}.rs`; `crates/sim/src/vehicle.rs` (3656) is a 742-line facade plus
+`vehicle/{geometry,block,drive,upkeep,follow,tests}.rs`. Children `use super::*;`, the facade re-exports with `pub use` globs, so no other
+file changed a path (12 + 6 `pub(super)` edits). New `tools/split_check.py` with manifests `docs/slices/S20-split-combat.toml` and
+`S20-split-vehicle.toml` (token-level proof that each old line landed in exactly one new place; keep it for later splits).
+`tools/owner_sites.sh` now walks subdirectories (a split into folders would have hidden 9 owner sites while `--check` passed);
+`S17-sites.md` file keys follow (318 sites, 262 owner, 56 sight, as before). Proof: split_check 0 problems on both manifests, test names
+identical (1546), Kessel Ridge 40 set same 40/40 with every match hash equal to main's, `tools/check.sh quick` ok. Review: nothing
+behavioural. Not done: optional Build C (`world.rs` tests to `world_tests.rs`) and S20b (`skirmish.rs`, content `vehicle.rs`, `match_node.rs`).
+Owner questions S20-1..7 in `docs/TODO.md`, each on (A).
+
 ## Known gaps
 
 - Balance: Germany 47.29 % at `f4e610b` (B3 run 2 applied, branch; judge J1/J4 miss, revert pending the orchestrator; 42.08 % at `3b3387f` before it, 42.71 % on main with S12); HE share of casualties about 26.35 pooled against the cap 26.3 (T8a 27.40 misses, B2-12). T88 USA open (S9b-1 (A)). T5c, T50e known noise. Not verified: the eliminated-player path; a per-field hash audit beyond the named tests.
@@ -202,6 +234,8 @@ only hostile pairs (players on different teams), so the USSR plays on a team (Ha
 
 Done on main: S1 to S12, B1 and B2 (S12 merged 2026-11-21). On the branch: S13, waiting for the owner's merge OK. Next: that merge, then a balance pass starting with S12-16, S13-F1, S13-F2; S14, S15; then the open items (AT guns in cover, preparation fire in matches; S11b-9..11 follow S11a2-10..12).
 
+Newest: S19 and S20 are built and reviewed on `claude/project-thread-crtlhw` and wait for the owner's merge OK. Their follow-ups are in `docs/TODO.md`: S19b (name and move the about 70 inline AI literals), S20b (split `skirmish.rs`, content `vehicle.rs`, `match_node.rs`) and the optional `world.rs` tests move.
+
 ## How to check work
 
 - `tools/check.sh quick [BASE]` while working; `tools/check.sh tests` runs the whole release suite with ignored tests
@@ -210,6 +244,8 @@ Done on main: S1 to S12, B1 and B2 (S12 merged 2026-11-21). On the branch: S13, 
   Quick look (40 matches, noise 11-15 points): `tools/batch.sh OUT.json -- skirmish --ai-vs-ai --seed 1 --seeds 20 --both-bases --summary --minutes 45`.
 - Targets: `frontline-cli targets docs/slices/targets/S10b.toml --jobs 6`. Ablations: `tools/ablate.sh`. Gun funnel:
   `tools/gun_trace.sh DIR [SEEDS]`. Ticks: `--jobs 3` only, from a clean machine.
+- A file split (S20): `python3 -I tools/split_check.py docs/slices/S20-split-combat.toml` (or `-vehicle.toml`) proves every old line landed in
+  exactly one new place; write a manifest like those for the next split. `tools/owner_sites.sh` walks subdirectories.
 
 ## Index: for X read doc Y section Z
 
@@ -244,5 +280,7 @@ Done on main: S1 to S12, B1 and B2 (S12 merged 2026-11-21). On the branch: S13, 
 | S10c-ai: front defences, builder floor, belts | `docs/slices/S10c-ai.md`; log `S10c-ai-log.md` |
 | S11a1 gun missions, radio, artillery AI, preparation fire; S11a2 friendly fire, counter-battery, AI counter-fire | `docs/slices/S11a1.md` 2, 4, 11; `S11a2.md` 2, 11; logs `S11a1-log.md`, `S11a2-log.md` |
 | S11b howitzers, light mortars, rifle grenades; B2 balance pass | `docs/slices/S11b.md`; logs `S11b-log.md`, `B2-log.md`; `docs/TODO.md` B2-1..12 |
+| S19 AI tunables: the 87 keys, ranges, cross checks, what stays constant, S19b | `docs/slices/S19-ai-tunables.md` 2.1, 2.3, 2.4; log `S19-log.md`; `docs/modding/tuning.md` "S19 AI fine keys" |
+| S20 file split: layout, wiring, visibility rule, `split_check.py`; `combat/` and `vehicle/` | `docs/slices/S20-file-split.md` 1, 2, 6; log `S20-log.md`; manifests `S20-split-combat.toml`, `S20-split-vehicle.toml` |
 | Development speed, audits 2026-11-11 and 2026-11-12 (row honesty, stop points) | `docs/process/dev-speed.md` 7, 8 |
 | Architecture, determinism, modding, repo layout | `SYSTEM_DESIGN.md` 3, 5, 7, 13 |

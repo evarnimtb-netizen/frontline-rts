@@ -69,7 +69,10 @@ weight = 1.0
 # role = "check"             # force a modellable metric to be only checked
 ```
 
-Dotted paths follow the override format of `tuning.md`. Specs of the old GP
+Dotted paths follow the override format of `tuning.md`. The 87 AI keys of S19
+(for example `ai.guns.pit_half_m`, `ai.mortar.min_bombs`, `ai.obstacles.sweep_strong_pct`;
+the list is the "S19 AI fine keys" row of `tuning.md`) are ordinary knobs and are addressed
+by their dotted path like any other. Specs of the old GP
 method (`[seeds]`, `max_screens`, `screen_lower`, ...) still parse; those keys
 are ignored.
 

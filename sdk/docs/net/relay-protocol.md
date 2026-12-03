@@ -176,6 +176,10 @@ kind the relay may not send. Clients cannot send relay messages.
   `factions` and `names`); `Desync.hashes` and `Bundle.peers` have one
   entry per slot. The setup gains `[teams] handover`, `handover_pop` and
   `ping_gap_s`, and the save version moves to 35 (over S14/S15's 34).
+  S19 (no protocol change) moved the save version to 36: its 87 `[ai.*]`
+  keys are setup fields, so the setup bytes, and with them the `Ready`
+  setup hash and the build id's save part, differ from a version-35
+  build's. No message and no limit changed.
   A 1v1 plays as before: the lobby holds two slots until the host opens
   more, and a two-slot match closes turns and checks hashes exactly as
   version 17 did.
