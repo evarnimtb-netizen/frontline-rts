@@ -61,18 +61,8 @@ pub const MAX_WIRE_KNOWN: usize = 256;
 /// Most tries a breach job may record (`[ai.fort] breach_tries` is at most
 /// 10).
 pub const MAX_BREACH_TRIES: u8 = 10;
-/// Eye and target heights of the wire sight line (mm).
-const EYE_MM: i32 = 1500;
-const WIRE_MARK_MM: i32 = 500;
-/// The breach squad is at its stage spot this close (m).
-const STAGE_ARRIVE_M: i32 = 10;
-/// Stage D (owner "fix smoke"): a squad that throws its own smoke stages
-/// this much inside its throw reach (m; men stand around the leader) and
-/// is at its stage spot this close.
-const SMOKE_SLACK_M: i32 = 3;
-const SMOKE_ARRIVE_M: i32 = 3;
-/// A laid charge counts for the crossing this close (m).
-const CHARGE_NEAR_M: i32 = 6;
+// S19: the sight-line heights and the stage, smoke and charge distances
+// are `[ai.fort]` keys (`wire_eye_mm` .. `charge_near_m`).
 
 /// Where a breach job stands (spec 3.4).
 #[derive(Copy, Clone, PartialEq, Eq, Debug, Default, Serialize, Deserialize)]
@@ -193,8 +183,8 @@ impl super::Planner<'_> {
             rays += 1;
             self.ai.wire_cursor = id;
             let t = self.terrain;
-            let eye = from.extend(t.height_at(from) + Fx::from_milli(EYE_MM));
-            let mark = mid.extend(t.height_at(mid) + Fx::from_milli(WIRE_MARK_MM));
+            let eye = from.extend(t.height_at(from) + Fx::from_milli(f.wire_eye_mm as i32));
+            let mark = mid.extend(t.height_at(mid) + Fx::from_milli(f.wire_mark_mm as i32));
             if t.line_of_sight(eye, mark)
                 && let Err(k) = self.ai.wire_known.binary_search(&id)
             {
@@ -528,18 +518,21 @@ impl super::Planner<'_> {
                 // crossing and the last of the walk, not short of them.
                 let (stage, arrive) = match self.smoke_kit(m.id) {
                     Some((range, radius)) => {
-                        let reach =
-                            range - Fx::ONE - radius.div_int(2) - Fx::from_int(SMOKE_SLACK_M);
+                        let reach = range
+                            - Fx::ONE
+                            - radius.div_int(2)
+                            - Fx::from_int(f.smoke_slack_m as i32);
                         (
                             Fx::from_int(f.stage_m as i32).min(reach.max(Fx::ZERO)),
-                            SMOKE_ARRIVE_M,
+                            f.smoke_arrive_m as i32,
                         )
                     }
-                    None => (Fx::from_int(f.stage_m as i32), STAGE_ARRIVE_M),
+                    None => (Fx::from_int(f.stage_m as i32), f.stage_arrive_m as i32),
                 };
                 let spot = self.terrain.clamp(job.crossing + back * stage);
                 let at_spot = within_m(m.lead, spot, arrive);
-                let stopped = within_m(m.lead, spot, STAGE_ARRIVE_M) && sq.order == Order::Idle;
+                let stopped =
+                    within_m(m.lead, spot, f.stage_arrive_m as i32) && sq.order == Order::Idle;
                 // Already nearer the crossing than the spot (the smoke man
                 // fell and the spot moved back): never walk back.
                 let nearer =
@@ -608,7 +601,7 @@ impl super::Planner<'_> {
                 }
             }
             BreachPhase::Go => {
-                let near = sq_m(Fx::from_int(CHARGE_NEAR_M));
+                let near = sq_m(Fx::from_int(f.charge_near_m as i32));
                 let laid = g
                     .fort
                     .charges

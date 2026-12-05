@@ -13,9 +13,8 @@ use crate::game::{Order, SquadId};
 use crate::gunnery::{AP, HE};
 use crate::vehicle::VehicleState;
 
-/// A crew squad within this of its own abandoned vehicle waits there while
-/// men are still getting out (m).
-const CREW_WAIT_M: i32 = 30;
+// S19: the crew's wait radius at its abandoned vehicle is
+// `ai.armour.crew_wait_m`.
 
 impl Planner<'_> {
     /// B1: whether a vehicle should drive back to rearm: every limited MG
@@ -303,7 +302,7 @@ impl Planner<'_> {
                 })
                 .collect()
         };
-        let wait = sq_m(Fx::from_int(CREW_WAIT_M));
+        let wait = sq_m(Fx::from_int(g.setup.rules.ai.armour.crew_wait_m as i32));
         let own: Vec<SimId> = g
             .vehicles
             .keys()

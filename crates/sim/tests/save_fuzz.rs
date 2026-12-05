@@ -350,7 +350,7 @@ struct SaveMirror<'a> {
 fn layout(w: &World) -> save_layout::Layout {
     let l = save_layout::Layout::of(&SaveMirror {
         magic: *b"FLSIM\0\0\0",
-        version: 35,
+        version: 36,
         state: w.state(),
     });
     assert!(

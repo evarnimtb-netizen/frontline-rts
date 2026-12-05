@@ -10,7 +10,7 @@
 //!   when a suspect or a known enemy mine lies within `sweep_near_m` of the
 //!   line nearest attacker -> point, or a known enemy mine within
 //!   `sweep_point_m` of the point (`sweep_wanted` per plan and point). The
-//!   lane starts [`SHORT_M`] short of the first along the line (never
+//!   lane starts `sweep_short_m` short of the first along the line (never
 //!   behind the attacker) and runs `[fortify] lane_max_m` toward the point,
 //!   clamped to the map. Suspects and mines inside a lane this point
 //!   already has (alive or swept) do not count: one sweep per lane.
@@ -32,19 +32,19 @@
 //!   mines left, a Go or Sweep phase without progress for its stall time
 //!   (L2), the deadline `job_max_s` (L1): a failure, L3 (kind Sweep, at the
 //!   lane middle).
-//! * **Attackers** of the point hold [`HOLD_M`] short of the lane start
+//! * **Attackers** of the point hold `sweep_hold_m` short of the lane start
 //!   while a sweep of the point is alive (`order_infantry`), then go on.
 //! * **Single file (Build E, S10b-ai-D2; switch `lane_file`).** While a
 //!   point keeps a Done lane, its attackers walk it one man after another
 //!   on the centre line (`Planner::lane_file`, stateless: worked out from
 //!   the men's positions each plan, per-man `MoveUnits`). A man in the lane
-//!   walks to [`FILE_PAST_M`] beyond its end; the first man waiting goes to
-//!   the lane start once no man is less than [`FILE_GAP_M`] into the lane;
+//!   walks to `file_past_m` beyond its end; the first man waiting goes to
+//!   the lane start once no man is less than `file_gap_m` into the lane;
 //!   the others queue behind the start. With every man past, the squad
 //!   gets its normal attack order again (the squad order gathers them).
 //!   A man whose path ended at his spot is there wherever arrival cover
 //!   put him (beyond the end: past; at the start: in the lane). A squad
-//!   files at most three nominal file walks plus [`STALL_SLACK_S`] after
+//!   files at most three nominal file walks plus `sweep_stall_slack_s` after
 //!   the sweep ended (review finding 18).
 //!
 //! Nothing runs with the switch off (no state read, no RNG).
@@ -61,30 +61,8 @@ use crate::fort::near_segment;
 use crate::fx::{Fx, FxVec2};
 use crate::game::{Order, SquadId};
 
-/// The lane starts this far short of the first suspect or mine (m).
-const SHORT_M: i32 = 10;
-/// Attackers hold this far short of the lane start (m).
-pub(super) const HOLD_M: i32 = 10;
-/// Go: the sweeper's leader this close to the lane start sends the order.
-const ARRIVE_M: i32 = 8;
-/// A sweeper below this strength ends its job.
-const STRONG_PCT: u32 = 60;
-/// Single file: a man walks this far beyond the lane end (m) ...
-pub(super) const FILE_PAST_M: i32 = 5;
-/// ... and counts as past it this far beyond the end (m).
-const FILE_DONE_M: i32 = 2;
-/// The next man enters once the one before is this far into the lane (m);
-/// the queue behind the start keeps this spacing.
-const FILE_GAP_M: i32 = 3;
-/// A squad files once a man is this close to the lane start (m; the
-/// attackers hold [`HOLD_M`] short of it).
-const FILE_NEAR_M: i32 = 30;
-/// A man this far short of the lane start counts as in it (m).
-const FILE_IN_M: i32 = 2;
-/// L2: a phase's stall time is this many nominal steps ...
-const STALL_X: u64 = 3;
-/// ... plus this (s).
-const STALL_SLACK_S: u64 = 60;
+// S19: the lane, hold, file and stall numbers are `[ai.obstacles]` keys
+// (`sweep_short_m` .. `sweep_stall_slack_s`).
 
 /// Whether the AI sweeps (`[ai.obstacles] sweep` with fortifications on).
 pub(super) fn sweep_on(s: &MatchSetup) -> bool {
@@ -212,7 +190,7 @@ impl super::Planner<'_> {
             .filter(|&&q| !covered(q))
             .map(|&q| (q - from).dot(d))
             .min()?;
-        let start = (first - Fx::from_int(SHORT_M)).max(Fx::ZERO);
+        let start = (first - Fx::from_int(o.sweep_short_m as i32)).max(Fx::ZERO);
         let a = self.terrain.clamp(from + d * start);
         // 10 cm under `lane_max_m`: the sim refuses a lane over it, and
         // the fixed-point unit vector may be a hair long.
@@ -261,9 +239,10 @@ impl super::Planner<'_> {
     /// per-man `MoveUnits` where a man's goal is not already his spot.
     /// `true` while a man is not yet past the lane end (the caller sends no
     /// squad order), `false` once all are or while none is in the lane or
-    /// within [`FILE_NEAR_M`] of its start.
+    /// within `file_near_m` of its start.
     pub(super) fn lane_file(&mut self, id: SquadId, lane: (FxVec2, FxVec2)) -> bool {
         let g = self.g;
+        let o = &g.setup.rules.ai.obstacles;
         let ents = self.ents;
         let Some(q) = g.squads.get(&id) else {
             return false;
@@ -279,13 +258,13 @@ impl super::Planner<'_> {
         let m = Fx::from_int;
         // Review finding 18 (bound): a squad files for at most three
         // nominal file walks (lane, the spot beyond, one gap per man) plus
-        // [`STALL_SLACK_S`] after the sweep ended; then its squad order.
+        // `sweep_stall_slack_s` after the sweep ended; then its squad order.
         let hz = g.setup.tick_hz.max(1) as u64;
         let speed: Fx = g.setup.squad_types[q.type_idx as usize].speed.into();
         let speed = speed.floor_int().max(1) as u64;
         let walk = (len.floor_int().max(0) as u64
-            + FILE_PAST_M as u64
-            + FILE_GAP_M as u64 * q.members.len() as u64)
+            + o.file_past_m as u64
+            + o.file_gap_m as u64 * q.members.len() as u64)
             / speed;
         let since = self
             .ai
@@ -294,10 +273,12 @@ impl super::Planner<'_> {
             .filter(|j| j.phase == SweepPhase::Done && j.a == a && j.b == b)
             .map(|j| j.since)
             .min();
-        if since.is_some_and(|t| self.tick >= t + (walk * STALL_X + STALL_SLACK_S) * hz) {
+        if since.is_some_and(|t| {
+            self.tick >= t + (walk * o.sweep_stall_x as u64 + o.sweep_stall_slack_s as u64) * hz
+        }) {
             return false;
         }
-        let end = self.terrain.clamp(b + d * m(FILE_PAST_M));
+        let end = self.terrain.clamp(b + d * m(o.file_past_m as i32));
         let close = Fx::from_milli(500);
         // Sent to `spot` and there: his path ends at it (arrival cover may
         // have moved his own spot up to `[cover] radius_m` away).
@@ -334,9 +315,10 @@ impl super::Planner<'_> {
                 // Finding 18: a man who reached the spot beyond the end is
                 // past wherever his cover put him; one who reached the
                 // lane start is in the lane.
-                let past = along >= len + m(FILE_DONE_M) || arrived(u, end);
+                let past = along >= len + m(o.file_done_m as i32) || arrived(u, end);
                 let inside = !past
-                    && ((along >= -m(FILE_IN_M) && r.dot(side).abs() <= half) || arrived(u, a));
+                    && ((along >= -m(o.file_in_m as i32) && r.dot(side).abs() <= half)
+                        || arrived(u, a));
                 (u, along, inside, past)
             })
             .collect();
@@ -346,12 +328,12 @@ impl super::Planner<'_> {
         // Only squads that reached the lane: a man in it or near its start.
         let near_start = at.iter().any(|t| {
             t.2 || (ents.transform[t.0.index()].pos.xy() - a).length_sq_raw()
-                <= super::sq_m(m(FILE_NEAR_M))
+                <= super::sq_m(m(o.file_near_m as i32))
         });
         if !near_start {
             return false;
         }
-        let free = !at.iter().any(|t| t.2 && t.1 < m(FILE_GAP_M));
+        let free = !at.iter().any(|t| t.2 && t.1 < m(o.file_gap_m as i32));
         let mut rank = 0;
         let mut want: Vec<(SimId, FxVec2)> = Vec::new();
         for &(u, _, inside, past) in &at {
@@ -363,7 +345,7 @@ impl super::Planner<'_> {
             } else {
                 let back = if rank == 0 && free { 0 } else { rank + 1 };
                 rank += 1;
-                self.terrain.clamp(a - d * m(FILE_GAP_M * back))
+                self.terrain.clamp(a - d * m(o.file_gap_m as i32 * back))
             };
             want.push((u, spot));
         }
@@ -396,7 +378,10 @@ impl super::Planner<'_> {
             .values()
             .find(|j| j.point as usize == p && j.phase != SweepPhase::Done)?;
         let d = (j.b - j.a).normalize_or_zero();
-        Some(self.terrain.clamp(j.a - d * Fx::from_int(HOLD_M)))
+        Some(
+            self.terrain
+                .clamp(j.a - d * Fx::from_int(self.g.setup.rules.ai.obstacles.sweep_hold_m as i32)),
+        )
     }
 
     /// Starts sweep jobs for the points that want one (after the breach
@@ -467,7 +452,7 @@ impl super::Planner<'_> {
             };
             let free = |m: &&Mine| {
                 m.can(Capability::ClearMines)
-                    && m.strength_pct >= STRONG_PCT
+                    && m.strength_pct >= o.sweep_strong_pct
                     && !claimed.contains(&m.id)
                     && !took.contains(&m.id)
                     && !busy(m.id)
@@ -636,7 +621,7 @@ impl super::Planner<'_> {
         if tick >= job.start + o.job_max_s as u64 * hz {
             return Some(SweepEnd::Failed);
         }
-        if m.strength_pct < STRONG_PCT || !self.sweep_attacked(job.point) {
+        if m.strength_pct < o.sweep_strong_pct || !self.sweep_attacked(job.point) {
             return Some(SweepEnd::Quit);
         }
         let id = m.id;
@@ -648,7 +633,7 @@ impl super::Planner<'_> {
         let q = &g.squads[&id];
         match job.phase {
             SweepPhase::Go => {
-                if within_m(m.lead, job.a, ARRIVE_M) {
+                if within_m(m.lead, job.a, o.sweep_arrive_m as i32) {
                     self.ai.emit(
                         self.due,
                         CommandKind::ClearMines {
@@ -666,7 +651,8 @@ impl super::Planner<'_> {
                 let ty = &s.squad_types[q.type_idx as usize];
                 let speed: Fx = ty.speed.into();
                 let speed = speed.floor_int().max(1) as u64;
-                let walk = (o.sweep_reach_m as u64 / speed) * STALL_X + STALL_SLACK_S;
+                let walk = (o.sweep_reach_m as u64 / speed) * o.sweep_stall_x as u64
+                    + o.sweep_stall_slack_s as u64;
                 if tick > job.since + walk * hz {
                     return Some(SweepEnd::Failed);
                 }
@@ -695,7 +681,8 @@ impl super::Planner<'_> {
                             return None;
                         }
                         let lift = s.rules.fortify.as_ref().map_or(0, |t| t.lift_s) as u64;
-                        let stall = (lift * STALL_X + STALL_SLACK_S) * hz;
+                        let stall =
+                            (lift * o.sweep_stall_x as u64 + o.sweep_stall_slack_s as u64) * hz;
                         (tick > job.since + stall).then_some(SweepEnd::Failed)
                     }
                     // Never seen standing: refused (counted by the sim).

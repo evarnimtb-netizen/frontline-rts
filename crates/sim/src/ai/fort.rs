@@ -126,54 +126,11 @@ pub const FRONT_WHY: [&str; 13] = [
     "threat_site",
     "at_wait",
 ];
-/// Loads a job asks for before it goes with what it has.
-const LOAD_TRIES: u8 = 2;
-/// A nest, dugout or wall "exists" near its site within this (m).
-const SITE_NEAR_M: i32 = 6;
-/// A point work's facing point lies this far toward the enemy (m).
-const FACING_M: i32 = 10;
-/// The sandbag wall at a gun is this long (m; two 2 m segments).
-const WALL_LEN_M: i32 = 4;
-/// S10b-ai R5: the log barrier before a gun is this long at most (m).
-const BARRIER_LEN_M: i32 = 20;
-/// S10b-ai R5: a built bunker anchors its point's hedgehog row within this
-/// of the point (m).
-const BUNKER_NEAR_M: i32 = 40;
-/// S10b-ai `own_blocked`: an own blocking piece this near a failed own
-/// vehicle (m; spec 3 item 3).
-const OWN_BLOCKED_M: i32 = 8;
-/// S10b-ai (spec 5): another work this near an S10b job's site takes it (m).
-const SITE_TAKEN_M: i32 = 2;
-/// S10c-ai F5: a front builder whose leader is this near its site (m) is
-/// "at the site": its own threat radius is then `front_site_threat_m`.
-const FRONT_AT_SITE_M: i32 = 20;
-/// S10c-ai F6: a mine (wire section) of a front line counts as laid when an
-/// own one of the blueprint is this near its site (m).
-const FRONT_LAID_M: i32 = 1;
-/// The wire's fallback distance when the first line is refused (m).
-const WIRE_RETRY_M: i32 = 25;
-/// A truck run gives up this long after its start beyond
-/// `material_wait_s` (the drive there, s).
-const RUN_DRIVE_S: u64 = 180;
-/// Fix F4/F17: a refused work is remembered this long (s): its job stays
-/// in `AiState::forts` parked ([`AiFortJob::parked`]), its squad free,
-/// and the point does not want that work meanwhile (a job counts as the
-/// work existing). A constant: a tuning key would change the saved setup.
-const REFUSED_S: u64 = 300;
-/// Fix F5 (spec 3.3 "2 per player"): most dugouts one AI keeps.
-const DUGOUTS_MAX: u32 = 2;
-/// Fix F13: a watched work whose step (a line: its segment) has not moved
-/// for `WATCH_STALL_X` times the step's time at the squad's strength plus
-/// `WATCH_SLACK_S` ends its job (pinned men or men off their spots add no
-/// work).
-const WATCH_STALL_X: u64 = 3;
-const WATCH_SLACK_S: u64 = 60;
-/// Fix F13: a builder whose leader walks farther than this from the site
-/// is still on its way (no stall).
-const WATCH_NEAR_M: i32 = 12;
-/// Most men one dugout shelters, and the step between their spots (mm).
+// S19: the works and obstacles numbers that were constants here are keys
+// of `[ai.fort]` and `[ai.obstacles]` (`MatchSetup.rules.ai`).
+/// Most men one dugout shelters (the step between their spots is
+/// `ai.fort.shelter_step_mm`).
 pub(super) const SHELTER_SPOTS: usize = 8;
-const SHELTER_STEP_MM: i32 = 250;
 
 /// Where a fort job stands (spec 3.3: Load -> Go -> Order -> Watch -> Done).
 #[derive(Copy, Clone, PartialEq, Eq, Debug, Default, Serialize, Deserialize)]
@@ -244,7 +201,7 @@ pub struct AiFortJob {
 
 impl AiFortJob {
     /// Fix F4/F17: a refused work remembered until `since` +
-    /// `REFUSED_S`; the squad is free meanwhile.
+    /// `ai.fort.work_refused_s`; the squad is free meanwhile.
     pub fn parked(&self) -> bool {
         self.phase == FortPhase::Done && self.work.is_none() && self.tries == MAX_FORT_TRIES
     }
@@ -422,10 +379,11 @@ fn heavy_by_field(d: &frontline_content::setup::FortSetup, caps: u32) -> bool {
         && caps & Capability::BuildStructure.bit() != 0
 }
 
-/// How long a refusal is kept (ticks; spec 3: max(`refused_s`, 300 s)).
+/// How long a refusal is kept (ticks; spec 3: max(`refused_s`,
+/// `refused_keep_min_s`)).
 pub(super) fn refusal_keep_ticks(s: &MatchSetup) -> u64 {
     let hz = s.tick_hz.max(1) as u64;
-    (s.rules.ai.obstacles.refused_s as u64).max(super::REFUSAL_KEEP_MIN_S) * hz
+    (s.rules.ai.obstacles.refused_s as u64).max(s.rules.ai.obstacles.refused_keep_min_s as u64) * hz
 }
 
 /// The fixed window of `refused_reorders` (s; spec 3).
@@ -555,8 +513,8 @@ impl super::Planner<'_> {
     /// (unit `along`, half length `h`) at point `i` slides along itself
     /// so it does not lie across the straight route from the point to
     /// [`Self::route_out`]: when that route crosses the line more than
-    /// `SITE_NEAR_M` from its middle, the line slides so its near end
-    /// stops `SITE_NEAR_M` short of the route (at most `h`). A route
+    /// `ai.fort.site_near_m` from its middle, the line slides so its near end
+    /// stops `site_near_m` short of the route (at most `h`). A route
     /// through the middle is the approach the wire faces: the line stays
     /// (one unbroken line, S10a-14 (A); own men go round its end).
     fn wire_shift(&self, i: usize, c: FxVec2, along: FxVec2, h: Fx) -> Fx {
@@ -573,7 +531,7 @@ impl super::Planner<'_> {
         };
         let x = pos + d * t;
         let at = (x - c).dot(along);
-        let clear = Fx::from_int(SITE_NEAR_M);
+        let clear = Fx::from_int(self.g.setup.rules.ai.fort.site_near_m as i32);
         if at.abs() < clear {
             Fx::ZERO
         } else if at > Fx::ZERO {
@@ -614,7 +572,8 @@ impl super::Planner<'_> {
                 let p = self.belt_next(i)?;
                 return Some(vec![
                     p,
-                    self.terrain.clamp(p + enemy * Fx::from_int(FACING_M)),
+                    self.terrain
+                        .clamp(p + enemy * Fx::from_int(f.facing_m as i32)),
                 ]);
             }
             _ => {}
@@ -622,7 +581,7 @@ impl super::Planner<'_> {
         let ([a, b], along, enemy) = self.fort_frame(i)?;
         let mid = (a + b).div_int(2);
         let tr = self.terrain;
-        let facing = |p: FxVec2| tr.clamp(p + enemy * Fx::from_int(FACING_M));
+        let facing = |p: FxVec2| tr.clamp(p + enemy * Fx::from_int(f.facing_m as i32));
         match k {
             WorkKind::Nest => {
                 let (end, other) = if i.is_multiple_of(2) { (b, a) } else { (a, b) };
@@ -750,7 +709,7 @@ impl super::Planner<'_> {
     /// S10c-ai F6: the part of saved front line `full` (kind `k`) still to
     /// lay: from the start of its first segment whose mine site (the
     /// segment's end, as `stand_segment` lays it) has no own mine of the
-    /// blueprint within `FRONT_LAID_M`, or (wire) whose middle has no own
+    /// blueprint within `ai.obstacles.front_laid_m`, or (wire) whose middle has no own
     /// wire section of the blueprint within it, to the line's end (so
     /// `front_kind` still knows the job). The whole line when nothing is
     /// laid; None when every site is laid (or no blueprint).
@@ -761,7 +720,7 @@ impl super::Planner<'_> {
         let me = self.me;
         let fs = &self.g.fort;
         let tr = self.terrain;
-        let r = Fx::from_int(FRONT_LAID_M);
+        let r = Fx::from_int(s.rules.ai.obstacles.front_laid_m as i32);
         let seg = Fx::from(d.segment).max(Fx::from_milli(100));
         let len = (full[1] - full[0]).length();
         let n = crate::fort::segments(&full, d.segment);
@@ -1271,7 +1230,7 @@ impl super::Planner<'_> {
         let pos: FxVec2 = s.map.points.get(i)?.pos.into();
         let d = &s.forts[f as usize];
         let r = Fx::from(d.max_length).div_int(2)
-            + Fx::from_int(SITE_NEAR_M)
+            + Fx::from_int(s.rules.ai.fort.site_near_m as i32)
             + Fx::from_int(s.rules.ai.obstacles.at_out_m as i32);
         let me = self.me;
         let mut ms: Vec<FxVec2> = g
@@ -1381,7 +1340,7 @@ impl super::Planner<'_> {
     /// Fix pass 2 (finding C-4): the part of side `side`'s log barrier
     /// belt of point `i` still to build: from the start of its first
     /// segment whose middle holds no own log barrier piece (within
-    /// `SITE_TAKEN_M`) to the line's end (as F6's `front_rest` for wire), so
+    /// `ai.obstacles.site_taken_m`) to the line's end (as F6's `front_rest` for wire), so
     /// a line ended after a segment is wanted again; None when every
     /// segment stands (the belt is complete).
     fn belt_log_rest(&self, i: usize, side: usize) -> Option<Vec<FxVec2>> {
@@ -1392,7 +1351,7 @@ impl super::Planner<'_> {
         let me = self.me;
         let fs = &self.g.fort;
         let tr = self.terrain;
-        let r = Fx::from_int(SITE_TAKEN_M);
+        let r = Fx::from_int(s.rules.ai.obstacles.site_taken_m as i32);
         let seg = Fx::from(d.segment).max(Fx::from_milli(100));
         let len = (full[1] - full[0]).length();
         let n = crate::fort::segments(&full, d.segment);
@@ -1639,7 +1598,7 @@ impl super::Planner<'_> {
     }
 
     /// S10b-ai R5: the log barrier before a gun at `site` facing `facing`:
-    /// the blueprint length (at most `BARRIER_LEN_M`) across the arc
+    /// the blueprint length (at most `ai.obstacles.barrier_len_m`) across the arc
     /// `obst_gun_m` out; `side` 0 centred, -1/+1 moved along itself by its
     /// length (R6's mirrored site).
     fn barrier_line(
@@ -1654,7 +1613,8 @@ impl super::Planner<'_> {
         if fwd == FxVec2::ZERO {
             return None;
         }
-        let len = Fx::from(s.forts[fort as usize].max_length).min(Fx::from_int(BARRIER_LEN_M));
+        let len = Fx::from(s.forts[fort as usize].max_length)
+            .min(Fx::from_int(s.rules.ai.obstacles.barrier_len_m as i32));
         let c = site
             + fwd * Fx::from_int(s.rules.ai.obstacles.obst_gun_m as i32)
             + fwd.perp() * len.mul_int(side);
@@ -1677,7 +1637,7 @@ impl super::Planner<'_> {
         self.bunker_built(i)
     }
 
-    /// The centre of an own built bunker within `BUNKER_NEAR_M` of point
+    /// The centre of an own built bunker within `ai.obstacles.bunker_near_m` of point
     /// `i` (its roof piece; the nearest, ties by position).
     fn bunker_built(&self, i: usize) -> Option<FxVec2> {
         let s = &self.g.setup;
@@ -1692,7 +1652,11 @@ impl super::Planner<'_> {
                 q.owner == me
                     && q.fort == b
                     && q.part == 0
-                    && near(q.pos, pos, Fx::from_int(BUNKER_NEAR_M))
+                    && near(
+                        q.pos,
+                        pos,
+                        Fx::from_int(s.rules.ai.obstacles.bunker_near_m as i32),
+                    )
             })
             .map(|q| q.pos)
             .min_by_key(|&p| ((p - pos).length_sq_raw(), p.x.raw(), p.y.raw()))
@@ -1877,7 +1841,7 @@ impl super::Planner<'_> {
         let shape = g.setup.forts[f as usize].shape;
         let on_lane = |p: FxVec2| {
             rear && self.ai.front_lanes.iter().any(|l| {
-                let m = Fx::from_int(SITE_TAKEN_M);
+                let m = Fx::from_int(g.setup.rules.ai.obstacles.site_taken_m as i32);
                 crate::fort::near_segment(p, l.ap[0], l.ap[1], m)
                     || crate::fort::near_segment(p, l.wire[0], l.wire[1], m)
             })
@@ -1911,7 +1875,7 @@ impl super::Planner<'_> {
     /// Whether a built own piece of blueprint `f` stands near `at`.
     fn built_near(&self, f: u16, at: FxVec2) -> bool {
         let me = self.me;
-        let r = Fx::from_int(SITE_NEAR_M);
+        let r = Fx::from_int(self.g.setup.rules.ai.fort.site_near_m as i32);
         self.g
             .fort
             .pieces
@@ -1928,17 +1892,25 @@ impl super::Planner<'_> {
         let site = self.point_site(i, k, None)?;
         let shape = self.g.setup.forts[f as usize].shape;
         let r = match k {
-            WorkKind::Wire => self.wire_len().div_int(2) + Fx::from_int(SITE_NEAR_M),
-            _ => Fx::from_int(SITE_NEAR_M),
+            WorkKind::Wire => {
+                self.wire_len().div_int(2)
+                    + Fx::from_int(self.g.setup.rules.ai.fort.site_near_m as i32)
+            }
+            _ => Fx::from_int(self.g.setup.rules.ai.fort.site_near_m as i32),
         };
         // The wire's 25 m retry counts too, and both unshifted (a shift
         // is at most half the line: any shifted line's middle lies within
         // `r` of the unshifted one; the route out may change).
         let alts: Vec<Vec<FxVec2>> = if k == WorkKind::Wire {
             [
-                self.point_site(i, k, Some(WIRE_RETRY_M)),
+                self.point_site(i, k, Some(self.g.setup.rules.ai.fort.wire_retry_m as i32)),
                 self.point_site_at(i, k, None, false),
-                self.point_site_at(i, k, Some(WIRE_RETRY_M), false),
+                self.point_site_at(
+                    i,
+                    k,
+                    Some(self.g.setup.rules.ai.fort.wire_retry_m as i32),
+                    false,
+                ),
             ]
             .into_iter()
             .flatten()
@@ -1958,11 +1930,12 @@ impl super::Planner<'_> {
 
     /// S10b-ai: whether point `i` has its field `k` (blueprint `f`): an own
     /// mine, work or job of it within half the blueprint length (+
-    /// `SITE_NEAR_M`) of the AP site's middle; AT (no path search): within
+    /// `ai.fort.site_near_m`) of the AP site's middle; AT (no path search): within
     /// `at_out_m` + that of the point.
     fn field_has(&self, i: usize, k: WorkKind, f: u16) -> Option<bool> {
         let s = &self.g.setup;
-        let r = Fx::from(s.forts[f as usize].max_length).div_int(2) + Fx::from_int(SITE_NEAR_M);
+        let r = Fx::from(s.forts[f as usize].max_length).div_int(2)
+            + Fx::from_int(s.rules.ai.fort.site_near_m as i32);
         let (at, r) = match k {
             WorkKind::AtField => (
                 s.map.points.get(i)?.pos.into(),
@@ -2050,7 +2023,7 @@ impl super::Planner<'_> {
         let at: FxVec2 = pt.pos.into();
         let d = &s.forts[f as usize];
         let r = Fx::from(d.max_length).div_int(2)
-            + Fx::from_int(SITE_NEAR_M)
+            + Fx::from_int(s.rules.ai.fort.site_near_m as i32)
             + Fx::from_int(s.rules.ai.obstacles.at_out_m as i32);
         g.fort
             .mines
@@ -2106,7 +2079,7 @@ impl super::Planner<'_> {
         let at: FxVec2 = pt.pos.into();
         let d = &s.forts[f as usize];
         let r = Fx::from(d.max_length).div_int(2)
-            + Fx::from_int(SITE_NEAR_M)
+            + Fx::from_int(s.rules.ai.fort.site_near_m as i32)
             + Fx::from_int(s.rules.ai.obstacles.at_out_m as i32);
         let mines = g
             .fort
@@ -2236,12 +2209,13 @@ impl super::Planner<'_> {
                 continue;
             }
             // Fix F4: a work over the blueprint's per-player limit would be
-            // refused; fix F5: at most `DUGOUTS_MAX` dugouts.
+            // refused; fix F5: at most `ai.fort.dugouts_max` dugouts.
             let fits = fort_of(s, k)
                 .zip(self.point_site(i, k, None))
                 .is_some_and(|(fd, l)| self.under_limit(fd, &l))
                 && (k != WorkKind::Dugout
-                    || fort_of(s, k).is_some_and(|fd| self.fort_use(fd) < DUGOUTS_MAX));
+                    || fort_of(s, k)
+                        .is_some_and(|fd| self.fort_use(fd) < s.rules.ai.fort.dugouts_max));
             let wanted = fits
                 && switched_on(s, k)
                 && match k {
@@ -2349,7 +2323,7 @@ impl super::Planner<'_> {
     /// holds, if any. `Some(true)`: a known enemy soldier or vehicle within
     /// `front_site_threat_m` of `site`; `Some(false)`: one within the
     /// builder's radius of `lead`, `[ai] threat_radius` while the leader is
-    /// more than `FRONT_AT_SITE_M` from the nearest point of the work's
+    /// more than `ai.obstacles.front_at_site_m` from the nearest point of the work's
     /// `line` (walking there; fix pass 1, B-4), else
     /// `front_site_threat_m`. None: no threat.
     fn front_threat(
@@ -2373,7 +2347,7 @@ impl super::Planner<'_> {
         // Fix pass 1 (finding B-4): "at the site" is measured from the
         // nearest point of the work's line (a 40 m AT row's far end is
         // 20 m from its middle).
-        let at = Fx::from_int(FRONT_AT_SITE_M);
+        let at = Fx::from_int(s.rules.ai.obstacles.front_at_site_m as i32);
         let at_site = match line {
             [p] => near(lead, *p, at),
             [] => near(lead, site, at),
@@ -2695,7 +2669,7 @@ impl super::Planner<'_> {
         let Some(half) = s.forts[d as usize].pieces.first().map(|p| p.half) else {
             return Vec::new();
         };
-        let r = Fx::from_int(SITE_NEAR_M);
+        let r = Fx::from_int(s.rules.ai.fort.site_near_m as i32);
         let roof = self
             .g
             .fort
@@ -2707,7 +2681,7 @@ impl super::Planner<'_> {
         let (sn, cs) = roof.yaw.sin_cos();
         let along = FxVec2::new(cs, sn);
         let across = along.perp();
-        let step = Fx::from_milli(SHELTER_STEP_MM);
+        let step = Fx::from_milli(s.rules.ai.fort.shelter_step_mm as i32);
         let n = |h: Fixed| (Fx::from(h).raw() / step.raw()).clamp(0, 16);
         let (na, nb) = (n(half[0]), n(half[1]));
         let gap = Fx::from_milli(s.rules.cover.gap_mm as i32);
@@ -3102,7 +3076,7 @@ impl super::Planner<'_> {
             }
             let me = self.me;
             let work = g.fort.works.get(&wid).filter(|w| w.owner == me);
-            let late = tick > job.since + (f.material_wait_s as u64 + RUN_DRIVE_S) * hz;
+            let late = tick > job.since + (f.material_wait_s as u64 + f.run_drive_s as u64) * hz;
             let unloaded =
                 in_base && vs.material_g == 0 && tick > job.since + 2 * self.plan_ticks();
             // Fix F18: a line's run lasts until the line is done or gone
@@ -3228,7 +3202,7 @@ impl super::Planner<'_> {
     /// leaves `mine`; jobs whose squad is gone, weak or threatened (a known
     /// enemy soldier or vehicle near it or its site, fix F12), or whose
     /// point is lost or under `build_threat_max` (fix F13), end. Parked
-    /// refusals stay until `REFUSED_S` with their squads free. Also the
+    /// refusals stay until `ai.fort.work_refused_s` with their squads free. Also the
     /// material run's deadline (fix F2) and the base loads. Nothing with
     /// `works` and `wire` off.
     pub(super) fn fort_continue(
@@ -3269,7 +3243,12 @@ impl super::Planner<'_> {
             let live = s10b || wire;
             if job.parked() {
                 let owned = g.squads.get(&id).is_some_and(|q| q.owner == me);
-                if !owned || tick >= job.since.saturating_add(REFUSED_S * hz) {
+                if !owned
+                    || tick
+                        >= job
+                            .since
+                            .saturating_add(g.setup.rules.ai.fort.work_refused_s as u64 * hz)
+                {
                     self.ai.forts.remove(&id);
                 }
                 continue;
@@ -3398,11 +3377,9 @@ impl super::Planner<'_> {
         let tick = self.tick;
         let wait = g.setup.rules.ai.fort.material_wait_s as u64;
         let gone = g.fort.works.get(&wid).is_none_or(|w| w.owner != me);
-        let late = self
-            .ai
-            .trucks
-            .get(&sq)
-            .is_none_or(|j| tick > j.since + (wait + RUN_DRIVE_S) * hz);
+        let late = self.ai.trucks.get(&sq).is_none_or(|j| {
+            tick > j.since + (wait + g.setup.rules.ai.fort.run_drive_s as u64) * hz
+        });
         if !(gone || late) {
             return;
         }
@@ -3762,7 +3739,8 @@ impl super::Planner<'_> {
         let f = &s.rules.ai.fort;
         let hz = s.tick_hz.max(1) as u64;
         let reach = Fx::from_int(f.builder_reach_m as i32);
-        let len = Fx::from(s.forts[fort as usize].max_length).min(Fx::from_int(BARRIER_LEN_M));
+        let len = Fx::from(s.forts[fort as usize].max_length)
+            .min(Fx::from_int(s.rules.ai.obstacles.barrier_len_m as i32));
         let guns: Vec<(FxVec2, FxVec2)> = self
             .ai
             .guns
@@ -3846,7 +3824,7 @@ impl super::Planner<'_> {
     /// lead stands within 4 m of its served path's end, which is not its
     /// goal: a reached path ends exactly on it; or it holds with no path
     /// more than 4 m from its goal) with an own `blocks_vehicles` piece within
-    /// `OWN_BLOCKED_M`, and no vehicle route from where it stands to its goal
+    /// `ai.obstacles.own_blocked_m`, and no vehicle route from where it stands to its goal
     /// (a halt for any other reason is no block); each (vehicle, piece) pair counts once, when it
     /// first appears (`AiState::blocked_pairs`, sorted, saved; S10c-ai C6:
     /// kept while both live, so it is not counted again when it reappears).
@@ -3858,7 +3836,7 @@ impl super::Planner<'_> {
             return;
         }
         let me = self.me;
-        let r = Fx::from_int(OWN_BLOCKED_M);
+        let r = Fx::from_int(s.rules.ai.obstacles.own_blocked_m as i32);
         let four = Fx::from_int(4);
         let mut pairs: Vec<(SquadId, u32)> = Vec::new();
         for (&id, q) in &g.squads {
@@ -4597,7 +4575,7 @@ impl super::Planner<'_> {
 
     /// S10c-ai F6: a FrontAp / FrontWire job that ended with its work gone
     /// and its blueprint's mine, piece or wire section within
-    /// `SITE_NEAR_M` of its line's end sets its lane's `ap_done` /
+    /// `ai.fort.site_near_m` of its line's end sets its lane's `ap_done` /
     /// `wire_done`.
     fn front_mark_done(&mut self, job: &AiFortJob) {
         let Some(k) = self.front_kind(job) else {
@@ -4624,11 +4602,11 @@ impl super::Planner<'_> {
     }
 
     /// S10c-ai F6: whether front job `job` ended laid (S10b) or built (its
-    /// work gone and a wire section of its blueprint within `SITE_NEAR_M`
+    /// work gone and a wire section of its blueprint within `ai.fort.site_near_m`
     /// of its line's end).
     fn front_line_built(&self, job: &AiFortJob) -> bool {
         let me = self.me;
-        let r = Fx::from_int(SITE_NEAR_M);
+        let r = Fx::from_int(self.g.setup.rules.ai.fort.site_near_m as i32);
         let wire = job.line.last().is_some_and(|&end| {
             self.g.fort.wire.values().any(|w| {
                 w.owner == me && w.fort == job.fort && near((w.a + w.b).div_int(2), end, r)
@@ -4657,7 +4635,7 @@ impl super::Planner<'_> {
 
     /// S10b-ai: whether a watched S10b work whose work is gone was laid
     /// (built): an own mine or piece of its blueprint within
-    /// `SITE_NEAR_M` of its line's end.
+    /// `ai.fort.site_near_m` of its line's end.
     fn s10b_laid(&self, job: &AiFortJob) -> bool {
         // A point work's line is (site, facing point): its site.
         let point = self.g.setup.forts[job.fort as usize].shape != FortShape::Line;
@@ -4671,7 +4649,7 @@ impl super::Planner<'_> {
         };
         let me = self.me;
         let fs = &self.g.fort;
-        let r = Fx::from_int(SITE_NEAR_M);
+        let r = Fx::from_int(self.g.setup.rules.ai.fort.site_near_m as i32);
         job.work.is_none_or(|w| !fs.works.contains_key(&w))
             && (fs
                 .mines
@@ -4765,11 +4743,15 @@ impl super::Planner<'_> {
                 continue;
             }
             let c = site + fwd * Fx::from_int(f.gun_wall_m as i32);
-            let half = fwd.perp() * Fx::from_int(WALL_LEN_M).div_int(2);
+            let half = fwd.perp()
+                * Fx::from_int(self.g.setup.rules.ai.fort.gun_wall_len_m as i32).div_int(2);
             let line = vec![self.terrain.clamp(c - half), self.terrain.clamp(c + half)];
             let mid = (line[0] + line[1]).div_int(2);
-            if self.fort_near(fort, mid, Fx::from_int(SITE_NEAR_M))
-                || !self.under_limit(fort, &line)
+            if self.fort_near(
+                fort,
+                mid,
+                Fx::from_int(self.g.setup.rules.ai.fort.site_near_m as i32),
+            ) || !self.under_limit(fort, &line)
             {
                 continue;
             }
@@ -4886,7 +4868,9 @@ impl super::Planner<'_> {
                 if self.load_pending(id) {
                     return;
                 }
-                if job.tries < LOAD_TRIES && self.load_builder(id, self.room_for(job.fort)) {
+                if job.tries < s.rules.ai.fort.load_tries as u8
+                    && self.load_builder(id, self.room_for(job.fort))
+                {
                     job.tries += 1;
                     return;
                 }
@@ -4953,20 +4937,26 @@ impl super::Planner<'_> {
                 // S10c-ai F3: a front wire keeps its lane line (no retry).
                 let wire = fort_of(s, WorkKind::Wire) == Some(job.fort)
                     && self.front_kind(job) != Some(WorkKind::FrontWire);
-                let alt = (wire && job.point != NO_POINT && job.tries <= LOAD_TRIES + 1)
+                let alt = (wire
+                    && job.point != NO_POINT
+                    && job.tries <= s.rules.ai.fort.load_tries as u8 + 1)
                     .then(|| {
-                        self.point_site(job.point as usize, WorkKind::Wire, Some(WIRE_RETRY_M))
+                        self.point_site(
+                            job.point as usize,
+                            WorkKind::Wire,
+                            Some(s.rules.ai.fort.wire_retry_m as i32),
+                        )
                     })
                     .flatten()
                     .filter(|l| *l != job.line);
                 match alt {
                     Some(l) => {
                         job.line = l;
-                        job.tries = MAX_FORT_TRIES.min(LOAD_TRIES + 2);
+                        job.tries = MAX_FORT_TRIES.min(s.rules.ai.fort.load_tries as u8 + 2);
                         set(job, FortPhase::Go);
                     }
                     None => {
-                        // Fix F4/F17: parked, remembered for `REFUSED_S`.
+                        // Fix F4/F17: parked, remembered for `ai.fort.work_refused_s`.
                         job.work = None;
                         job.tries = MAX_FORT_TRIES;
                         set(job, FortPhase::Done);
@@ -4987,7 +4977,7 @@ impl super::Planner<'_> {
                 // job ends (`ai_s10b_site_taken_ends_job`).
                 if s10b_fort(d) {
                     let at = mid_of(d.shape, &job.line);
-                    let r = Fx::from_int(SITE_TAKEN_M);
+                    let r = Fx::from_int(s.rules.ai.obstacles.site_taken_m as i32);
                     let taken = g.fort.works.iter().any(|(&k, o)| {
                         Some(k) != job.work
                             && near(mid_of(s.forts[o.fort as usize].shape, &o.line), at, r)
@@ -5021,7 +5011,7 @@ impl super::Planner<'_> {
                     men += 1;
                     pinned += self.ents.combat[m.index()].pinned as u32;
                 }
-                moved |= !near(lead, at, Fx::from_int(WATCH_NEAR_M))
+                moved |= !near(lead, at, Fx::from_int(s.rules.ai.fort.watch_near_m as i32))
                     && matches!(sq.nav.phase, NavPhase::Moving | NavPhase::PathPending)
                     && pinned * 2 < men;
                 if moved {
@@ -5082,8 +5072,8 @@ impl super::Planner<'_> {
     }
 
     /// Fix F13: ticks a watched work's `step` may stand still:
-    /// `WATCH_STALL_X` x the step's time at squad `id`'s living men, plus
-    /// `WATCH_SLACK_S` (the pit: its dig work at 100 points a man-second;
+    /// `ai.fort.watch_stall_x` x the step's time at squad `id`'s living men, plus
+    /// `watch_slack_s` (the pit: its dig work at 100 points a man-second;
     /// the build: `work_ticks` x `work_men` over the men).
     fn stall_ticks(
         &self,
@@ -5107,8 +5097,8 @@ impl super::Planner<'_> {
             _ => d.work_ticks as u64 * d.work_men as u64 / men,
         };
         nominal
-            .saturating_mul(WATCH_STALL_X)
-            .saturating_add(WATCH_SLACK_S * hz)
+            .saturating_mul(s.rules.ai.fort.watch_stall_x as u64)
+            .saturating_add(s.rules.ai.fort.watch_slack_s as u64 * hz)
     }
 }
 

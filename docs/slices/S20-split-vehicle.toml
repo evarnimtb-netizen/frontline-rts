@@ -1,0 +1,58 @@
+# S20 Build B (docs/slices/S20-file-split.md 2.2, 6): vehicle.rs -> facade + 6
+# children. `python3 -I tools/split_check.py docs/slices/S20-split-vehicle.toml`.
+base = "6a331cb"
+old = "crates/sim/src/vehicle.rs"
+# The inline test module's shell: `#[cfg(test)]`, `mod tests {` and its `}`.
+drop = [3134, 3135, 3656]
+pub_super = [
+    "grade_pct", "approach",            # geometry
+    "near_line", "BlockLayer.ditch_dm", # block (`ditch_dm` is a field)
+    "on_road", "push_out",              # follow
+]
+# Changed files of the slice outside this split: its tooling and docs, and the
+# sibling splits (combat, world), which their own manifests check.
+extra = [
+    "tools/split_check.py",
+    "tools/owner_sites.sh",
+    "docs/slices/S20-*",
+    "docs/slices/S17-sites.md",
+    "docs/STATE.md",
+    "crates/sim/src/combat.rs",
+    "crates/sim/src/combat/*.rs",
+    "crates/sim/src/world.rs",
+    "crates/sim/src/world_tests.rs",
+]
+
+[[part]]
+to = "crates/sim/src/vehicle.rs"
+lines = [1, 729]
+
+[[part]]
+to = "crates/sim/src/vehicle/geometry.rs"
+lines = [731, 1316]
+
+[[part]]
+to = "crates/sim/src/vehicle/block.rs"
+lines = [1318, 1838]
+
+[[part]]
+to = "crates/sim/src/vehicle/drive.rs"
+lines = [1840, 2107]
+
+[[part]]
+to = "crates/sim/src/vehicle/upkeep.rs"
+lines = [2216, 2521]
+close = "}"
+
+[[part]]
+to = "crates/sim/src/vehicle/follow.rs"
+lines = [2109, 2214]
+
+[[part]]
+to = "crates/sim/src/vehicle/follow.rs"
+lines = [2523, 3132]
+open = "impl MatchState {"
+
+[[part]]
+to = "crates/sim/src/vehicle/tests.rs"
+lines = [3136, 3655]

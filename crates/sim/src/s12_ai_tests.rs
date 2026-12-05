@@ -18,7 +18,7 @@ const ENEMY: &str = "ww2:usa_rifle_squad";
 const MEDICS: &str = "ww2:ger_sanitaetstrupp";
 
 /// The medic AI world: `edit` changes the setup last.
-fn med_world(edit: impl FnOnce(&mut frontline_content::MatchSetup)) -> World {
+pub(super) fn med_world(edit: impl FnOnce(&mut frontline_content::MatchSetup)) -> World {
     let mut w = flat_world_with(1, |s| {
         s.players[0].is_ai = true;
         s.rules.wounds.enabled = 1;
@@ -47,7 +47,7 @@ fn counters(w: &World) -> crate::ai::AiCounters {
     w.game().unwrap().ai[0].as_ref().unwrap().counters.clone()
 }
 
-fn pos(w: &World, m: SimId) -> FxVec2 {
+pub(super) fn pos(w: &World, m: SimId) -> FxVec2 {
     w.state.entities.transform[m.index()].pos.xy()
 }
 
@@ -67,12 +67,12 @@ fn at(w: &mut World, p: u8, card: &str, q: FxVec2) -> SquadId {
     spawn(w, p, card, q.x.floor_int(), q.y.floor_int())
 }
 
-fn atk(w: &mut World, p: u8, card: &str, k: i32) -> SquadId {
+pub(super) fn atk(w: &mut World, p: u8, card: &str, k: i32) -> SquadId {
     let q = out(w, k);
     at(w, p, card, q)
 }
 
-fn downk(w: &mut World, sq: SquadId, n: usize, k: i32, bleed_s: u64) -> SimId {
+pub(super) fn downk(w: &mut World, sq: SquadId, n: usize, k: i32, bleed_s: u64) -> SimId {
     let q = out(w, k);
     down_at(w, sq, n, q, bleed_s)
 }
@@ -92,7 +92,7 @@ fn cas(w: &World, m: SimId) -> Option<crate::wounds::Casualty> {
     w.game().unwrap().casualties.get(&m).cloned()
 }
 
-fn detached(w: &World, m: SimId) -> bool {
+pub(super) fn detached(w: &World, m: SimId) -> bool {
     w.state.entities.unit[m.index()].detached
 }
 
@@ -528,7 +528,7 @@ fn l_team_released_when_its_carry_ends() {
     }
 }
 
-/// Liveness: a team man walking to a downed man for `STALL_S` with no
+/// Liveness: a team man walking to a downed man for `ai.medic.stall_s` with no
 /// new phase is regrouped (the job dropped). Control: a fresh walk.
 #[test]
 fn l_stalled_job_is_dropped_after_120_s() {
@@ -561,8 +561,9 @@ fn l_stalled_job_is_dropped_after_120_s() {
             UnitOrder::Move { target }
         );
         if stalled {
+            let stall_s = w.match_setup().unwrap().rules.ai.medic.stall_s as u64;
             let u = &mut w.state.entities.unit[m.index()];
-            u.nav.phase_ticks = (crate::ai::medic::STALL_S * 30) as u32;
+            u.nav.phase_ticks = (stall_s * 30) as u32;
             // Kept stalled: no path served.
             u.nav.phase = crate::game::NavPhase::PathPending;
         }
@@ -847,8 +848,9 @@ fn r8_one_regroup_per_team_per_pass() {
     );
     steps(&mut w, 2);
     // a stalls on his walk to the post (patients: stale).
+    let stall_s = w.match_setup().unwrap().rules.ai.medic.stall_s as u64;
     let u = &mut w.state.entities.unit[a.index()];
-    u.nav.phase_ticks = (crate::ai::medic::STALL_S * 30) as u32;
+    u.nav.phase_ticks = (stall_s * 30) as u32;
     u.nav.phase = crate::game::NavPhase::PathPending;
     let mut most = 0;
     for _ in 0..(30 * 5) {

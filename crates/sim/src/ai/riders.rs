@@ -23,11 +23,11 @@
 //! * **Ride**: the tank is back in the tank habits, which send it to the
 //!   attack. The deck is told off (`Disembark` over the sides; **Drop**,
 //!   the tank waits again) once the tank is within `drop_m` of the job's
-//!   point, or stands idle at its habit's goal (within [`ARRIVE_M`]).
+//!   point, or stands idle at its habit's goal (within `ai.riders.arrive_m`).
 //!   R3 (the riders jumped off) ends the job as forced off.
 //! * **Drop**: ends when the deck is empty (dropped); the squad is then a
 //!   free squad and joins the point's attack through the assignment. A
-//!   deck not empty [`DROP_WAIT_S`] after every slot's exit time ends as a
+//!   deck not empty `drop_wait_s` after every slot's exit time ends as a
 //!   stall.
 //! * **Ends** (`AiCounters::rider_job_ends`, by
 //!   [`crate::s15::RIDER_END_NAMES`]): dropped; forced off (the deck
@@ -59,11 +59,8 @@ pub const END_FORCED: usize = 1;
 pub const END_TANK_LOST: usize = 2;
 pub const END_DEADLINE: usize = 3;
 pub const END_STALL: usize = 4;
-/// A tank this close to its habit's goal, idle, has arrived (m).
-pub const ARRIVE_M: i32 = 20;
-/// A drop whose deck is not empty this long after every slot's exit time
-/// is a stall (s).
-pub const DROP_WAIT_S: u64 = 5;
+// S19: the habit arrival radius and the drop wait are `[ai.riders]` keys
+// (`arrive_m`, `drop_wait_s`).
 
 /// What one plan decided for a job.
 enum Step {
@@ -226,7 +223,7 @@ impl super::Planner<'_> {
                 let near = (point - pos).length_sq_raw()
                     <= sq_m(Fx::from_int(a.drop_m.min(30_000) as i32));
                 let arrived = tank_order == Some(Order::Idle)
-                    && task.is_some_and(|t| within_m(t.target, pos, ARRIVE_M));
+                    && task.is_some_and(|t| within_m(t.target, pos, a.arrive_m as i32));
                 if near || arrived {
                     self.rider_off(j.tank, aboard);
                     j.phase = RIDER_DROP;
@@ -253,7 +250,7 @@ impl super::Planner<'_> {
                         .unwrap_or(t.exit_ticks)
                         .max(t.exit_ticks) as u64
                 });
-                if age >= DROP_WAIT_S * hz + per_man * vs.riders.len() as u64 {
+                if age >= a.drop_wait_s as u64 * hz + per_man * vs.riders.len() as u64 {
                     self.rider_off(j.tank, aboard);
                     return Step::End(END_STALL);
                 }

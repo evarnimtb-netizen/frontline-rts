@@ -7,7 +7,7 @@
 //!   gun jobs and are not served) whose way is blocked: its served path
 //!   ends short of its goal and is not partial (the search ran dry and
 //!   ended at the closest reachable point; a reached path ends on the
-//!   goal), or its move has ended [`THERE_M`] or more short of the goal;
+//!   goal), or its move has ended `demolish_there_m` or more short of the goal;
 //!   and a known enemy obstacle (R13) within
 //!   `demolish_near_m` of it (`demolish_wanted` per plan and vehicle).
 //! * **Pieces.** The known piece nearest the line vehicle -> goal (ahead of
@@ -17,7 +17,7 @@
 //!   `sweep_reach_m` of the vehicle; none: no job (no buy). One job per
 //!   vehicle, at most [`MAX_DEMOLITIONS`]; L4 before every start (at the
 //!   vehicle, which waits at the crossing).
-//! * **Phases.** Go (a `Move` to [`STAND_M`] short of the piece and aside, vehicle
+//! * **Phases.** Go (a `Move` to `demolish_stand_m` short of the piece and aside, vehicle
 //!   side) -> Charge (`Demolish` sent; the job waits while the order stands
 //!   and while its charge burns) -> Repath (the piece gone: `done` + 1 and a
 //!   `Move` of the vehicle to its own goal; the job waits for the served
@@ -60,16 +60,8 @@ use crate::ecs::SimId;
 use crate::fx::{Fx, FxVec2};
 use crate::game::{NavPhase, Order, SquadId};
 
-/// The squad walks to this far short of the piece, on the vehicle's side (m).
-const STAND_M: i32 = 4;
-/// Go: the squad's leader this close to its stand point sends the order.
-const ARRIVE_M: i32 = 8;
-/// A vehicle standing this close to its goal has reached it (m).
-const THERE_M: i32 = 10;
-/// L2: a phase's stall time is this many nominal steps ...
-const STALL_X: u64 = 3;
-/// ... plus this (s).
-const STALL_SLACK_S: u64 = 60;
+// S19: the stand, arrival and stall numbers are `[ai.obstacles]` keys
+// (`demolish_stand_m` .. `demolish_stall_slack_s`).
 
 /// Whether the AI demolishes (`[ai.obstacles] demolish` with
 /// fortifications on).
@@ -156,7 +148,11 @@ impl super::Planner<'_> {
                 Some(_) if !nav.partial => Some(false),
                 _ => None,
             },
-            NavPhase::Holding | NavPhase::Arriving => Some(within_m(at, nav.goal, THERE_M)),
+            NavPhase::Holding | NavPhase::Arriving => Some(within_m(
+                at,
+                nav.goal,
+                self.g.setup.rules.ai.obstacles.demolish_there_m as i32,
+            )),
         };
         Some((at, nav.goal, way))
     }
@@ -336,19 +332,22 @@ impl super::Planner<'_> {
         took
     }
 
-    /// Where the squad stands to blow the job's current piece: [`STAND_M`]
-    /// out from it toward the vehicle at `v` and [`STAND_M`] to the side
+    /// Where the squad stands to blow the job's current piece: `demolish_stand_m`
+    /// out from it toward the vehicle at `v` and `demolish_stand_m` to the side
     /// (the satchel man then walks in beside the waiting vehicle, not
     /// through it).
     fn stand_point(&self, job: &AiDemolish, v: FxVec2) -> Option<FxVec2> {
         let id = job.pieces.get(job.done as usize).copied().flatten()?;
         let p = self.g.fort.pieces.get(&id)?.pos;
         let out = (v - p).normalize_or_zero();
-        Some(p + (out + out.perp()) * Fx::from_int(STAND_M))
+        Some(
+            p + (out + out.perp())
+                * Fx::from_int(self.g.setup.rules.ai.obstacles.demolish_stand_m as i32),
+        )
     }
 
     /// Whether own vehicle squad `squad` is through: its move has ended at
-    /// its goal (within [`THERE_M`]), or no known enemy obstacle within
+    /// its goal (within `demolish_there_m`), or no known enemy obstacle within
     /// `demolish_near_m` of it lies ahead of it (toward its goal).
     fn vehicle_past(&self, squad: SquadId) -> bool {
         let Some(q) = self.g.squads.get(&squad) else {
@@ -360,7 +359,11 @@ impl super::Planner<'_> {
         let at = self.ents.transform[lead.index()].pos.xy();
         let goal = q.nav.goal;
         if matches!(q.nav.phase, NavPhase::Holding | NavPhase::Arriving) {
-            return within_m(at, goal, THERE_M);
+            return within_m(
+                at,
+                goal,
+                self.g.setup.rules.ai.obstacles.demolish_there_m as i32,
+            );
         }
         let o = &self.g.setup.rules.ai.obstacles;
         let near = sq_m(Fx::from_int(o.demolish_near_m.min(i32::MAX as u32) as i32));
@@ -540,7 +543,7 @@ impl super::Planner<'_> {
                     return Some(DemolishEnd::NoSatchel);
                 }
                 let to = self.stand_point(job, v)?;
-                if within_m(lead, to, ARRIVE_M) {
+                if within_m(lead, to, o.demolish_arrive_m as i32) {
                     let at = g.fort.pieces[&piece].pos;
                     self.ai
                         .emit(self.due, CommandKind::Demolish { squad: id, at });
@@ -549,7 +552,8 @@ impl super::Planner<'_> {
                     return None;
                 }
                 // L2: the walk from as far as `sweep_reach_m`, three times.
-                let walk = (o.sweep_reach_m as u64 / speed) * STALL_X + STALL_SLACK_S;
+                let walk = (o.sweep_reach_m as u64 / speed) * o.demolish_stall_x as u64
+                    + o.demolish_stall_slack_s as u64;
                 if tick > job.since + walk * hz {
                     return Some(DemolishEnd::Failed);
                 }
@@ -573,7 +577,10 @@ impl super::Planner<'_> {
                 };
                 // L2: a walk of `demolish_near_m`, the placing and the fuse.
                 let step = o.demolish_near_m as u64 / speed + place;
-                if tick > job.since + (step * STALL_X + STALL_SLACK_S) * hz {
+                if tick
+                    > job.since
+                        + (step * o.demolish_stall_x as u64 + o.demolish_stall_slack_s as u64) * hz
+                {
                     return Some(DemolishEnd::Failed);
                 }
                 let ordered = matches!(q.order, Order::Demolish { piece: p, .. } if p == piece);
@@ -608,7 +615,7 @@ impl super::Planner<'_> {
                 match way {
                     // L2: the path is served within a minute.
                     None => {
-                        return (tick > job.since + STALL_SLACK_S * hz)
+                        return (tick > job.since + o.demolish_stall_slack_s as u64 * hz)
                             .then_some(DemolishEnd::Failed);
                     }
                     // The served path reaching the goal is not enough (the
@@ -620,7 +627,7 @@ impl super::Planner<'_> {
                         if self.vehicle_past(vsq) {
                             return Some(DemolishEnd::Opened);
                         }
-                        if tick <= job.since + STALL_SLACK_S * hz {
+                        if tick <= job.since + o.demolish_stall_slack_s as u64 * hz {
                             return None;
                         }
                     }

@@ -122,7 +122,7 @@ pub(super) fn validate_arty(
 //   eye, at most `post_rays` a plan (its own count, not the mortars'
 //   budget); `cursor` keeps the place. None clear: `fo_post_fails`, the
 //   first candidate, a new search after `post_retry_s`. A new front point
-//   or a known enemy within [`FO_CLEAR_M`] of the team clears the post.
+//   or a known enemy within `ai.arty.fo_clear_m` of the team clears the post.
 // * **A4 Fire, A5 Budget.** A Ready gun not on a mission, with targets
 //   (the mortar scorer without noise, the gun's band, `danger_close_m`),
 //   holding more than `reserve_pct` of its HE load and with its shells
@@ -146,10 +146,8 @@ use crate::ecs::{EntityKind, SimId};
 use crate::game::Order;
 use crate::vehicle::GunState;
 
-/// A known enemy this close to an observer team clears its post (m).
-pub const FO_CLEAR_M: i32 = 80;
-/// An observer team whose leader is this close to its post has arrived (m).
-const FO_ARRIVED_M: i32 = 10;
+// S19: the post's clear radius and arrival radius are `[ai.arty]` keys
+// (`fo_clear_m`, `fo_arrived_m`).
 /// The post candidates' steps from `post_m` (m), in order.
 const POST_STEPS: [i32; 5] = [0, -50, 50, -100, 100];
 
@@ -1134,7 +1132,7 @@ impl super::Planner<'_> {
             reset(&mut rec);
             rec.point = point;
         }
-        let near = sq_m(Fx::from_int(FO_CLEAR_M));
+        let near = sq_m(Fx::from_int(s.rules.ai.arty.fo_clear_m as i32));
         // Fix C-3: at most once a `repath_s` (`since` is the post's
         // tick), not a new search and move every plan.
         let repath = s.rules.ai.guns.repath_s as u64 * hz;
@@ -1204,7 +1202,7 @@ impl super::Planner<'_> {
             return;
         };
         if !rec.arrived {
-            if within_m(lead, post, FO_ARRIVED_M) {
+            if within_m(lead, post, s.rules.ai.arty.fo_arrived_m as i32) {
                 rec.arrived = true;
                 self.ai.emit(
                     self.due,
@@ -1215,7 +1213,7 @@ impl super::Planner<'_> {
                 );
             } else {
                 let on_way = matches!(sq.order, Order::Move { target }
-                    if within_m(target, post, FO_ARRIVED_M));
+                    if within_m(target, post, s.rules.ai.arty.fo_arrived_m as i32));
                 if !on_way && tick >= rec.since + repath {
                     self.ai.emit(
                         self.due,

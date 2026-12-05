@@ -870,7 +870,7 @@ impl MatchState {
     /// rounds are spent, the gun is not emplaced or was captured, no HE is
     /// left, no solution is found, or a seen enemy is within `gun_break_m`
     /// (then direct fire resumes this tick). Waits while the gunner or the
-    /// loader seat is empty. Phases and modes as the mortar's (`combat.rs`
+    /// loader seat is empty. Phases and modes as the mortar's (`combat/mortar.rs`
     /// `fire_mission_tick`) with the `gun_*` keys; rounds and missions
     /// count in `S11Counters` only.
     pub(crate) fn gun_mission_tick(

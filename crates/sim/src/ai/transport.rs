@@ -32,17 +32,15 @@
 
 use serde::{Deserialize, Serialize};
 
-use super::{AiKind, ENEMY_EYE_MM, Known, Mine, MyTank, PointEval, sq_m, within_m};
+use super::{AiKind, Known, Mine, MyTank, PointEval, sq_m, within_m};
 use crate::command::CommandKind;
 use crate::ecs::SimId;
 use crate::fx::{Fx, FxVec2, FxVec3};
 use crate::game::{Order, SquadId};
 
-/// A meeting spot that moved this far gets a new move order (m).
-const MEET_REPATH_M: i32 = 25;
-/// Eye heights for the sight lines (mm): an enemy's and the riders' (the
-/// rim).
-const RIDER_EYE_MM: i32 = 1800;
+// S19: the meeting spot's repath distance and the riders' eye height (the
+// rim) are `[ai.transport]` keys (`meet_repath_m`, `rider_eye_mm`); the
+// enemy's eye height is `ai.armour.enemy_eye_mm`.
 /// Most transport jobs one AI keeps.
 pub const MAX_TRANSPORTS: usize = 32;
 
@@ -658,8 +656,8 @@ impl super::Planner<'_> {
                     return;
                 }
                 let spot = self.meet_spot(lead, job.point);
-                let moved =
-                    (spot - job.moved_to).length_sq_raw() > sq_m(Fx::from_int(MEET_REPATH_M));
+                let moved = (spot - job.moved_to).length_sq_raw()
+                    > sq_m(Fx::from_int(a.meet_repath_m as i32));
                 if idle && (t.pos - spot).length_sq_raw() > sq_m(Fx::from_int(a.arrive_m as i32)) {
                     job.fails = job.fails.saturating_add(1);
                     self.ai.counters.transport_fails += 1;
@@ -785,9 +783,11 @@ impl super::Planner<'_> {
             return true;
         }
         near.sort_unstable_by_key(|(d, id, _)| (*d, *id));
-        let to = ahead.extend(self.terrain.height_at(ahead) + Fx::from_milli(RIDER_EYE_MM));
+        let eye = self.g.setup.rules.ai.armour.enemy_eye_mm as i32;
+        let to =
+            ahead.extend(self.terrain.height_at(ahead) + Fx::from_milli(a.rider_eye_mm as i32));
         near.iter().take(a.los_rays as usize).any(|&(_, _, p)| {
-            let from: FxVec3 = p.extend(self.terrain.height_at(p) + Fx::from_milli(ENEMY_EYE_MM));
+            let from: FxVec3 = p.extend(self.terrain.height_at(p) + Fx::from_milli(eye));
             self.terrain.line_of_sight(from, to)
         })
     }

@@ -79,12 +79,12 @@ fn ai_obstacle_tuning_parses_and_validates() {
     assert_eq!(o.bunker_yields, 1);
     // S10c-ai: fifteen more keys (s10c_ai_content.rs checks them; the
     // fifteenth, `mine_assign_reach_m`, from fix pass 3).
-    assert_eq!(AiObstacleTuning::KEYS.len(), 52);
+    assert_eq!(AiObstacleTuning::KEYS.len(), 75); // S19: + 23
     let tables = frontline_content::tuning::TABLES;
     assert!(
         tables
             .iter()
-            .any(|(t, k)| *t == "ai.obstacles" && k.len() == 52)
+            .any(|(t, k)| *t == "ai.obstacles" && k.len() == 75)
     );
     let f = s.rules.fortify.as_ref().unwrap();
     assert_eq!(

@@ -1,0 +1,67 @@
+# S20 Build A (docs/slices/S20-file-split.md 2.1, 6): combat.rs -> facade + 9
+# children. `python3 -I tools/split_check.py docs/slices/S20-split-combat.toml`.
+base = "6a331cb"
+old = "crates/sim/src/combat.rs"
+# The inline test module's shell: `#[cfg(test)]`, `mod tests {` and its `}`.
+drop = [4679, 4680, 5455]
+pub_super = [
+    "is_still", "muzzle", "spread_pct", "interval_ceil",  # fire
+    "VEHICLE_SPHERE_PAD_M", "box_before",                  # ballistics
+    "frag_share", "burst", "covered",                      # blast (`burst` is a method)
+    "mine_loss", "fall", "resolve_falls",                  # casualty (methods)
+]
+# Changed files of the slice outside this split: its tooling and docs, and the
+# sibling splits (vehicle, world), which their own manifests check.
+extra = [
+    "tools/split_check.py",
+    "tools/owner_sites.sh",
+    "docs/slices/S20-*",
+    "docs/slices/S17-sites.md",
+    "docs/STATE.md",
+    "crates/sim/src/vehicle.rs",
+    "crates/sim/src/vehicle/*.rs",
+    "crates/sim/src/world.rs",
+    "crates/sim/src/world_tests.rs",
+]
+
+[[part]]
+to = "crates/sim/src/combat.rs"
+lines = [1, 463]
+
+[[part]]
+to = "crates/sim/src/combat/fire.rs"
+lines = [465, 1062]
+
+[[part]]
+to = "crates/sim/src/combat/mortar.rs"
+lines = [1064, 1354]
+
+[[part]]
+to = "crates/sim/src/combat/launcher.rs"
+lines = [1356, 2087]
+
+[[part]]
+to = "crates/sim/src/combat/ballistics.rs"
+lines = [2089, 2590]
+
+[[part]]
+to = "crates/sim/src/combat/blast.rs"
+lines = [2591, 3454]
+
+[[part]]
+to = "crates/sim/src/combat/hits.rs"
+lines = [3456, 4023]
+close = "}"
+
+[[part]]
+to = "crates/sim/src/combat/casualty.rs"
+lines = [4025, 4516]
+open = "impl MatchState {"
+
+[[part]]
+to = "crates/sim/src/combat/status.rs"
+lines = [4518, 4677]
+
+[[part]]
+to = "crates/sim/src/combat/tests.rs"
+lines = [4681, 5454]

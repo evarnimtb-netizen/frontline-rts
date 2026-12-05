@@ -245,15 +245,19 @@ fn setup_hash(s: &MatchSetup) -> u64 {
 // 0x02bc31155454159f; the S18 values 0xdc5b3cfb097da6d4,
 // 0xaea25867b2cddc8e, 0x65d381fb5f11e71b, 0xdc5b3cfb097da6d4,
 // 0x8f02abf66578cecd, 0xbf207ae145c7d539.
+// S19 L (87 AI keys in the `[ai.*]` tables, defaults = the old constants;
+// SAVE 36) changed it; the `6a331cb` values were 0xfd4cb255318ff14b,
+// 0x4b86c15c1b14d70e, 0x1062569466d3d092, 0xfd4cb255318ff14b,
+// 0x2dc01e1d457558a6, 0x109f8d8cbaad746c.
 const BASELINE: [(&str, u64); 6] = [
-    ("skirmish ger-usa seed 1 normal", 0xfd4cb255318ff14b),
-    ("skirmish usa-ger seed 7 hard", 0x4b86c15c1b14d70e),
-    ("test_unlock ger-usa seed 1 normal", 0x1062569466d3d092),
-    ("example override ger-usa seed 1 normal", 0xfd4cb255318ff14b),
-    ("human ger vs ai usa seed 3 easy", 0x2dc01e1d457558a6),
+    ("skirmish ger-usa seed 1 normal", 0x32dccee3437b431e),
+    ("skirmish usa-ger seed 7 hard", 0x4102eebc8a1f3dcb),
+    ("test_unlock ger-usa seed 1 normal", 0xdc208c6115aeb51c),
+    ("example override ger-usa seed 1 normal", 0x32dccee3437b431e),
+    ("human ger vs ai usa seed 3 easy", 0xf51754ba5311d071),
     (
         "unit and weapon patch ger-usa seed 1 normal",
-        0x109f8d8cbaad746c,
+        0x5671526d45d49188,
     ),
 ];
 

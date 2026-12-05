@@ -30,8 +30,6 @@ pub const MAX_DEMOLITIONS: usize = 4;
 pub const MAX_REFUSED: usize = 32;
 /// Most (vehicle, own piece) pairs `AiState::blocked_pairs` keeps.
 pub const MAX_BLOCKED_PAIRS: usize = 32;
-/// A refusal is kept at least this long (s; spec 3: max(`refused_s`, 300)).
-pub const REFUSAL_KEEP_MIN_S: u64 = 300;
 /// Most pieces one demolition job lists (`demolish_pieces_max` is at most 3).
 pub const MAX_DEMOLISH_PIECES: usize = 3;
 
@@ -205,7 +203,7 @@ impl AiState {
     }
 
     /// Drops refusals older than `keep_ticks` at `tick` (the caller passes
-    /// max(`refused_s`, [`REFUSAL_KEEP_MIN_S`]) in ticks). Truck goals stay:
+    /// max(`refused_s`, `refused_keep_min_s`) in ticks). Truck goals stay:
     /// they end when a truck loads again (L5, `ai::truck`).
     pub fn drop_stale_refusals(&mut self, tick: u64, keep_ticks: u64) {
         self.refused

@@ -499,7 +499,7 @@ fn ai_lane_file_ends_when_the_last_spot_takes_cover() {
     }
     assert_eq!(end, Some(HabitEnd::Done), "still filing after 240 s");
     // Every man stands past the lane end or in cover near the spot.
-    // The spot beyond the lane end (`FILE_PAST_M` 5 m).
+    // The spot beyond the lane end (`ai.obstacles.file_past_m` 5 m).
     let spot = lb + d * Fx::from_int(5);
     let g = w.game().unwrap();
     for m in &g.squads[&args.others[0]].members {

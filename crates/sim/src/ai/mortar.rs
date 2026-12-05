@@ -7,7 +7,7 @@
 //!    the gunner (`range_min + 20` to `range_max − 10`), never within
 //!    `ai.infantry.danger_close_m` of an own man; score `still·10 +
 //!    moving·5 + in_trench·20 + noise`, at least 20 (a man still for
-//!    [`STILL_TICKS`]; the bombs land 20-30 s after the order, so a moving
+//!    `ai.mortar.still_ms`; the bombs land 20-30 s after the order, so a moving
 //!    group counts half). **Plus** the player's intel cells
 //!    where an enemy was seen in a trench within `intel_keep_s` and that no
 //!    spotted group stands near (score 30 + 10 per such neighbouring cell,
@@ -27,7 +27,7 @@
 //!    and 150 m, then 30 m to either side of the 80 and 120 m points),
 //!    pulled inside the voice link (`observer_link_m − 10`), not past
 //!    `danger_close_m` short of the target, within the leader's observe
-//!    range of it, not within [`SPOT_CLEAR_M`] of a spotted enemy; the first
+//!    range of it, not within `ai.mortar.spot_clear_m` of a spotted enemy; the first
 //!    with a clear sight line from a crouching eye to the target (+
 //!    `point_lift_mm`; one ray each, smoke blocks it) wins:
 //!    `MoveUnits { [leader], spot }`, recorded in [`AiState::spotters`].
@@ -48,7 +48,7 @@
 //!    capture point or an intel cell, which stay known well past the
 //!    reaction delay; an enemy seen only this instant may be gone when the
 //!    order applies), else passed over (`AiCounters::fm_blind_holds`); a
-//!    squad with fewer than [`MIN_BOMBS`] orders nothing. The sim's refusal
+//!    squad with fewer than `ai.mortar.min_bombs` orders nothing. The sim's refusal
 //!    count for an AI player stays 0.
 //! 6. Otherwise, with no spotter out: the support spot as before
 //!    (`support_back_m` behind the most important point).
@@ -82,16 +82,9 @@ pub const MODE_CHECKS: usize = 3;
 /// counted: AI targets are seen men or intel cells, which it accepts before
 /// casting any. Bounds the plan tick's cost (T14 tick p99).
 pub const PLAN_RAYS: usize = 48;
-/// A squad holding fewer bombs orders no mission: the man with the last
-/// one may fall before the order applies (the sim would refuse it).
-pub const MIN_BOMBS: u32 = 2;
-/// A spot within this of a spotted enemy is passed over (m).
-pub const SPOT_CLEAR_M: i32 = 50;
-/// An enemy soldier standing still this long (ticks, 3 s at 30 Hz) is
-/// scored as a fixed target (step 1).
-pub const STILL_TICKS: u16 = 90;
-/// A spotter within this of his spot has arrived (m).
-const ARRIVED_M: i32 = 5;
+// S19: the bomb floor, the spot clearance, the still time and the
+// spotter's arrival radius are `[ai.mortar]` keys (`min_bombs`,
+// `spot_clear_m`, `still_ms`, `spot_arrived_m`).
 /// The spot offsets (along the line, to its left) tried in order (m): the
 /// spec's eight first, then wider to the sides (S5b Part B).
 const SPOTS: [(i32, i32); 16] = [
@@ -264,9 +257,9 @@ impl Planner<'_> {
                 Some(_) => (am.mission_rounds as u16).min(held.min(u16::MAX as u32) as u16),
                 None => am.mission_rounds as u16,
             };
-            let reserve_ok = held >= MIN_BOMBS
+            let reserve_ok = held >= am.min_bombs
                 && (defend || pct.is_none_or(|p| p > s.rules.ai.ammo.mortar_reserve_pct));
-            let map_ok = held >= MIN_BOMBS && pct.is_none_or(|p| p > am.map_fire_min_pct);
+            let map_ok = held >= am.min_bombs && pct.is_none_or(|p| p > am.map_fire_min_pct);
             if !targets.is_empty() && !reserve_ok {
                 self.ai.counters.mortar_reserve_holds += 1;
             }
@@ -446,7 +439,7 @@ impl Planner<'_> {
         }
         let mut rec = rec;
         let at = self.ents.transform[i].pos.xy();
-        if rec.arrived.is_none() && within_m(at, rec.spot, ARRIVED_M) {
+        if rec.arrived.is_none() && within_m(at, rec.spot, am.spot_arrived_m as i32) {
             rec.arrived = Some(tick);
         }
         if on_mission {
@@ -716,7 +709,7 @@ impl Planner<'_> {
         };
         let short = d - Fx::from_int(stand_off);
         let observe = sq_m(Fx::from_int(fm.observe_leader_m as i32 - 10));
-        let clear = sq_m(Fx::from_int(SPOT_CLEAR_M));
+        let clear = sq_m(Fx::from_int(s.rules.ai.mortar.spot_clear_m as i32));
         let to = target.extend(
             crate::fire_mission::ground_point(self.terrain, target)
                 + Fx::from_milli(fm.point_lift_mm as i32),
@@ -906,5 +899,41 @@ impl crate::game::MatchState {
         };
         let mut rays = SPOTS.len();
         p.spot_for(&self.squads[&id], gunner, target, &[], &mut rays)
+    }
+}
+
+#[cfg(test)]
+impl crate::game::MatchState {
+    /// Test hook (S19): the soldiers player `me` sees and whether each
+    /// counts as standing still for a mortar target (`ai.mortar.still_ms`
+    /// in ticks), as `known_enemies` reads them.
+    pub(crate) fn test_known_still(
+        &self,
+        ai: &mut AiState,
+        me: crate::ecs::PlayerId,
+        ents: &crate::ecs::Entities,
+        terrain: &crate::terrain::Heightfield,
+        tick: u64,
+    ) -> Vec<(SimId, bool)> {
+        let p = Planner {
+            g: self,
+            ai,
+            me,
+            ents,
+            terrain,
+            due: tick + 1,
+            tick,
+            quality: 100,
+            rng: crate::rng::RngStream::new(
+                1,
+                tick,
+                crate::ecs::SimId(0),
+                crate::rng::Purpose::AI_PLAN,
+            ),
+            mortar_rays: 0,
+            at_sites: Default::default(),
+            own_routes: Default::default(),
+        };
+        p.known_enemies().iter().map(|k| (k.id, k.still)).collect()
     }
 }

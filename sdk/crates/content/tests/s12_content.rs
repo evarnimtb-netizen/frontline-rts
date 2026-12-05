@@ -65,7 +65,7 @@ fn load_rejects_bad_s12_keys() {
     let m = &s.rules.ai.medic;
     assert_eq!((m.buy, m.field, m.post, m.reinforce), (1, 1, 1, 1));
     assert_eq!(WoundsTuning::KEYS.len(), 27);
-    assert_eq!(AiMedicTuning::KEYS.len(), 9);
+    assert_eq!(AiMedicTuning::KEYS.len(), 13); // S19: + 4
     // The ablation files apply (their keys exist and are in range).
     for f in [
         "s12_off",

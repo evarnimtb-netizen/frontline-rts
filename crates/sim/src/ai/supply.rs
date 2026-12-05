@@ -45,11 +45,8 @@ use crate::game::{Order, SquadId};
 
 /// Most enemy men a candidate HQ spot is tested against.
 const PROBE_MEN: usize = 8;
-/// Candidate spots lie this far around the first (m).
-const RING_M: i32 = 20;
-/// A crate for a tank is set down this far from its centre, toward the
-/// bearers (m): past the hull's half width and avoidance pad.
-const TANK_SIDE_M: i32 = 4;
+// S19: the HQ candidate ring and the tank crate's side offset are
+// `[ai.supply]` keys (`hq_ring_m`, `tank_side_m`).
 
 impl Planner<'_> {
     /// S6 (module docs). `mine` loses the HQ and bearer squads and the
@@ -256,7 +253,7 @@ impl Planner<'_> {
             } else {
                 let (sn, cs) = Fx::TAU.mul_int(c - 1).div_int(n - 1).sin_cos();
                 self.terrain
-                    .clamp(first + FxVec2::new(cs, sn) * Fx::from_int(RING_M))
+                    .clamp(first + FxVec2::new(cs, sn) * Fx::from_int(cfg.hq_ring_m as i32))
             };
             if crate::supply::in_own_base(s, me, at) && c > 0 {
                 continue;
@@ -493,7 +490,8 @@ impl Planner<'_> {
                     // Beside the hull on the bearers' side (the hull
                     // pushes men out of its footprint), well inside the
                     // forward rearm's crate_feed_m + 3 m from its centre.
-                    let side = (lead - t.pos).normalize_or_zero() * Fx::from_int(TANK_SIDE_M);
+                    let side = (lead - t.pos).normalize_or_zero()
+                        * Fx::from_int(s.rules.ai.supply.tank_side_m as i32);
                     dest = Some((t.pos + side, true));
                     break;
                 }

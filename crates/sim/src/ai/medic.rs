@@ -20,11 +20,11 @@
 //!   base).
 //! * **A3 field** (`field`): a free team (no job, not staffing) sends a man
 //!   (`Tend`) to the nearest own unstabilised, uncarried, unclaimed downed
-//!   man within [`FIELD_REACH_M`] of its leader when no spotted enemy is
+//!   man within `ai.medic.field_reach_m` of its leader when no spotted enemy is
 //!   within `enemy_clear_m` of him (else it holds: `medic_holds`); else it
 //!   carries (`Carry`, both men) the nearest stabilised one there to the
 //!   post (else the base) when no other own unstabilised man lies within
-//!   [`CARRY_CLEAR_M`] of him; else it follows `front_m` behind the
+//!   `carry_clear_m` of him; else it follows `front_m` behind the
 //!   assault group's lead squad (the own Capture or Attack squad nearest
 //!   its target), toward the own base.
 //! * **A4 staffing** (`post`): while own men wait in the post's radius (in
@@ -45,10 +45,10 @@
 //! * **Liveness** (L1-L5 as S10b-ai): a team man is on a job while he
 //!   tends (or walks to, or stands by) an own unstabilised, uncarried
 //!   downed man nobody else tends, or carries one. Otherwise, or after
-//!   [`STALL_S`] in one walk or wait phase (a carry's walk: 5 times that),
+//!   `stall_s` in one walk or wait phase (a carry's walk: 5 times that),
 //!   the team is regrouped (its casualty died, was evacuated or taken, or
 //!   the job stalled). Patients walking to or waiting at a post are
-//!   regrouped after [`STALL_S`] likewise, and when no post is left.
+//!   regrouped after `stall_s` likewise, and when no post is left.
 
 use frontline_content::setup::StockKind;
 
@@ -60,17 +60,9 @@ use crate::game::{NavPhase, Order, SquadId};
 use crate::unit::UnitOrder;
 use crate::wounds::{FIT, WOUNDED};
 
-/// A job (a walk, a wait, a tend) with no new phase for this long is
-/// dropped (s; plan 5 liveness).
-pub(crate) const STALL_S: u64 = 120;
-/// A3: a stabilised man is carried only with no other own unstabilised
-/// downed man this close to him (m).
-pub(crate) const CARRY_CLEAR_M: i32 = 30;
-/// A3: a field team looks for downed men this far from its leader (m).
-pub(crate) const FIELD_REACH_M: i32 = 100;
-/// A3: a following team is re-ordered when its leader is farther than
-/// this from its spot (m).
-const FOLLOW_SLACK_M: i32 = 20;
+// S19: the job stall limit, the carry clearance, the field reach and the
+// follow slack are `[ai.medic]` keys (`stall_s`, `carry_clear_m`,
+// `field_reach_m`, `follow_slack_m`).
 
 /// What a team man does now (derived each plan).
 #[derive(Copy, Clone, PartialEq, Eq, Debug)]
@@ -259,10 +251,11 @@ impl Planner<'_> {
         }
         let reach = sq_m(Fx::from_int(crate::medics::REACH_M));
         let g = self.g;
+        let stall_s = g.setup.rules.ai.medic.stall_s as u64;
         // Carrying (or fetching, or waiting for the other carrier).
         if g.casualties.values().any(|c| c.carriers.contains(&Some(m))) {
             let moving = u.nav.phase == NavPhase::Moving;
-            let limit = if moving { 5 * STALL_S } else { STALL_S };
+            let limit = if moving { 5 * stall_s } else { stall_s };
             return if self.stalled(m, limit) {
                 Job::Stale
             } else {
@@ -280,7 +273,7 @@ impl Planner<'_> {
                 && (self.ents.transform[id.index()].pos.xy() - spot).length_sq_raw() <= reach
         });
         match job {
-            Some(_) if !self.stalled(m, STALL_S) => Job::Busy,
+            Some(_) if !self.stalled(m, stall_s) => Job::Busy,
             _ => Job::Stale,
         }
     }
@@ -545,6 +538,7 @@ impl Planner<'_> {
         let g = self.g;
         let me = self.me;
         let base = g.base_of(me);
+        let stall_s = g.setup.rules.ai.medic.stall_s as u64;
         let built = post.filter(|x| x.1.built);
         let in_bed = |m: SimId| beds.binary_search(&m).is_ok();
         let mut waiting: Vec<SquadId> = Vec::new();
@@ -579,10 +573,10 @@ impl Planner<'_> {
                 let at_post = built.is_some_and(|(_, p, r)| self.patient_at(m, p, *r));
                 if at_post {
                     patient = true;
-                    if self.stalled(m, STALL_S) {
+                    if self.stalled(m, stall_s) {
                         stale = true;
                     }
-                } else if u.order == UnitOrder::Idle && self.stalled(m, STALL_S) {
+                } else if u.order == UnitOrder::Idle && self.stalled(m, stall_s) {
                     // Walked off for a post that is gone (or never was):
                     // back to his squad.
                     stale = true;
@@ -623,9 +617,9 @@ impl Planner<'_> {
         let s = &g.setup;
         let me = self.me;
         let cfg = &s.rules.ai.medic;
-        let reach2 = sq_m(Fx::from_int(FIELD_REACH_M));
+        let reach2 = sq_m(Fx::from_int(cfg.field_reach_m as i32));
         let clear2 = sq_m(Fx::from_int(cfg.enemy_clear_m.min(2000) as i32));
-        let carry2 = sq_m(Fx::from_int(CARRY_CLEAR_M));
+        let carry2 = sq_m(Fx::from_int(cfg.carry_clear_m as i32));
         let tend2 = sq_m(Fx::from_int(crate::medics::REACH_M));
         let pos = |id: SimId| self.ents.transform[id.index()].pos.xy();
         // Downed own men another own medic tends or walks to (only own
@@ -763,7 +757,7 @@ impl Planner<'_> {
             let to = self
                 .terrain
                 .clamp(front + back * Fx::from_int(cfg.front_m.min(2000) as i32));
-            let slack = sq_m(Fx::from_int(FOLLOW_SLACK_M));
+            let slack = sq_m(Fx::from_int(cfg.follow_slack_m as i32));
             let going = matches!(g.squads[&t.id].order,
                 Order::Move { target } if (target - to).length_sq_raw() <= slack);
             if !going && (t.lead - to).length_sq_raw() > slack {
